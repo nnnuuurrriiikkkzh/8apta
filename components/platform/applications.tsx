@@ -22,7 +22,7 @@ export function Applications({ employer = false }: { employer?: boolean }) {
       const app = d.applications.find(a => a.id === id); if (!app || app.status === "Withdrawn") return;if(employer&&!ownsJob(d,d.jobs.find(job=>job.id===app.jobId),actorId))throw new CompanyRegistrationError("Отклик относится к другой компании.");
       app.status = next;
       const job = d.jobs.find(j => j.id === app.jobId);
-      if (next === "Withdrawn" || (app.mine && d.preferences.applications)) notify(d, next === "Withdrawn" ? "employer" : "seeker", next === "Withdrawn" ? "Отклик отозван" : "Новый статус отклика", `${job?.title}: ${applicationStatuses[next]}`, next === "Withdrawn" ? "/dashboard/employer/applications" : "/dashboard/seeker/applications");
+      if (next === "Withdrawn" || (app.mine && d.preferences.applications)) notify(d, next === "Withdrawn" ? "employer" : "seeker", next === "Withdrawn" ? "Отклик отозван" : "Новый статус отклика", `${job?.title}: ${applicationStatuses[next]}`, next === "Withdrawn" ? "/dashboard/employer/applications" : "/dashboard/seeker/applications",{companyId:job?.companyId});
       audit(d, `${app.name}: ${applicationStatuses[next]} · ${job?.title}`, employer ? "Работодатель" : "Соискатель",job?.companyId);
     });
     setError(failure || ""); if (!failure) setWithdraw(null);

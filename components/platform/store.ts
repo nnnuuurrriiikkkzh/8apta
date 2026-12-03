@@ -48,6 +48,9 @@ export function usePlatform() {
 }
 
 export function useUnreadNotifications(role: Role) {
-  const count = (data: Platform) => data.notifications.filter(n => n.role === role && !n.read).length;
+  const count = (data: Platform) => {
+    const actorId = role === "employer" ? data.employerAccountId || "hr" : role === "seeker" ? data.seekerAccountId || "me" : role;
+    return data.notifications.filter(n => n.role === role && (!n.recipientId || n.recipientId === actorId) && !n.read).length;
+  };
   return useSyncExternalStore(store.subscribe, () => count(store.getSnapshot()), () => count(initialPlatform));
 }
