@@ -36,7 +36,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto max-w-md">{children}</div>
         </section>
       </div>
-      <p className="mt-5 text-center text-xs leading-5 text-muted">Учебный интерфейс JobHub · Используйте тестовые данные</p>
+      <p className="mt-5 text-center text-xs leading-5 text-muted">JobHub · Найди свою следующую возможность</p>
     </main>
   );
 }

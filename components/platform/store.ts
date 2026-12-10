@@ -1,59 +1,88 @@
 "use client";
-import { useSyncExternalStore } from "react";
-import { initialPlatform, type Platform } from "@/lib/platform";
-import { addSeekerDemo } from "@/lib/seeker-demo";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+import type { Platform, Role } from "@/lib/platform";
+import type { Catalog } from "@/lib/catalog";
 import { createCachedBrowserStore } from "@/lib/cached-browser-store";
-import type { Role } from "@/lib/platform";
-import { initialSupportTickets } from "@/lib/support";
+import { accountPlatform, type AccountIdentity } from "@/lib/account-data";
 import { CompanyRegistrationError } from "@/lib/employer-company";
 import { useDemoSession } from "@/components/auth/demo-session";
 import { ModeratorApplicationError } from "@/lib/moderator-applications";
-import { demoActorId } from "@/lib/demo-auth";
+import { getCatalogStore } from "./catalog-store";
+import { getRecruitingStore, useRecruiting } from "./recruiting-store";
+import type { Recruiting } from "@/lib/recruiting";
 
-const key = "jobhub-platform-v1";
-const seed = JSON.stringify(initialPlatform);
-function snapshot() {
-  try {
-    const current = localStorage.getItem(key);
-    if (current) return current;
-    const legacy = localStorage.getItem("jobhub-demo-application-statuses");
-    if (!legacy) return seed;
-    const statuses = JSON.parse(legacy);
-    return JSON.stringify({ ...initialPlatform, applications: initialPlatform.applications.map(a => ({ ...a, status: ["Submitted", "Viewed", "Interview", "Accepted", "Rejected", "Withdrawn"].includes(statuses?.[a.id]) ? statuses[a.id] : a.status })) });
-  } catch { return seed; }
+const noSubscription = () => () => {};
+
+function localOnly(data: Platform): Platform {
+  return { ...data, jobs: [], companies: [], applications: [], employerCompanyId: null, activeCompanyIds: {} };
 }
-function parse(raw: string): Platform {
-  try {
-    const value = JSON.parse(raw);
-    if (value?.version !== 1 || !["jobs", "companies", "applications", "messages", "notifications", "reports", "history", "users", "categories"].every(k => Array.isArray(value[k])) || !value.preferences || !value.settings) return initialPlatform;
-    const legacy = value.companies.find((company: Platform["companies"][number]) => company.id === value.employerCompanyId);
-    if (legacy && !legacy.ownerId) { legacy.ownerId = value.employerAccountId || "hr"; legacy.ownerName = value.users.find((user: Platform["users"][number]) => user.id === "hr")?.name; }
-    return addSeekerDemo({ ...value, companyMembers: Array.isArray(value.companyMembers) ? value.companyMembers : [], teamRequests: Array.isArray(value.teamRequests) ? value.teamRequests : [], moderatorApplications: Array.isArray(value.moderatorApplications) ? value.moderatorApplications : [], activeCompanyIds: value.activeCompanyIds || {}, searches: Array.isArray(value.searches) ? value.searches : [], supportTickets: Array.isArray(value.supportTickets) ? value.supportTickets : initialSupportTickets });
-  } catch { return initialPlatform; }
+function merge(local: Platform, remote: Catalog, recruiting: Recruiting, user: AccountIdentity | null): Platform {
+  return { ...local, jobs: remote.jobs, companies: remote.companies, applications: recruiting.applications,
+    categories: [...new Set([...local.categories, ...remote.jobs.map(job => job.category)])],
+    employerCompanyId: remote.activeCompanyId,
+    activeCompanyIds: user && remote.activeCompanyId ? { [user.id]: remote.activeCompanyId } : {},
+    history: [...remote.history, ...local.history],
+    users: user ? [...local.users.filter(item => item.id !== user.id), { ...user, blocked: false }] : [],
+  };
 }
-const store = createCachedBrowserStore({ read: snapshot, parse, initial: initialPlatform, keys: [key, "jobhub-demo-application-statuses"] });
-function update(change: (draft: Platform) => void): string | null {
+function createStore(user: AccountIdentity | null) {
+  // Keep v2 untouched until the employer explicitly imports their old companies.
+  const key = `jobhub-local-v4:${user?.id || "guest"}`;
+  const oldKey = `jobhub-local-v3:${user?.id || "guest"}`;
+  const legacyKey = `jobhub-platform-v2:${user?.id || "guest"}`;
+  const initial = localOnly(accountPlatform(user)), seed = JSON.stringify(initial);
+  const remote = getCatalogStore(user?.id || null, user?.role);
+  const store = createCachedBrowserStore({
+    keys: [key, oldKey, legacyKey], initial,
+    read: () => { try { return localStorage.getItem(key) || localStorage.getItem(oldKey) || localStorage.getItem(legacyKey) || seed; } catch { return seed; } },
+    parse(raw): Platform {
+      try {
+        const value = JSON.parse(raw);
+        if (value?.version !== 1 || !["jobs", "companies", "applications", "messages", "notifications", "reports", "history", "users", "categories"].every(k => Array.isArray(value[k])) || !value.preferences || !value.settings) return initial;
+        return localOnly({ ...initial, ...value, seekerDemoVersion: 1 });
+      } catch { return initial; }
+    },
+  });
+  return { ...store, update(change: (draft: Platform) => void): string | null {
+    if (!user) return "Войдите в аккаунт.";
     try {
-      const draft = structuredClone(store.getFreshSnapshot());
+      const catalog = remote.getSnapshot().catalog;
+      const draft = structuredClone(merge(store.getFreshSnapshot(), catalog, getRecruitingStore(user.id, user.role).getSnapshot().data, user));
+      const before = JSON.stringify([draft.jobs, draft.companies, draft.applications, draft.activeCompanyIds, draft.employerCompanyId]);
       change(draft);
-      localStorage.setItem(key, JSON.stringify(draft));
+      if (before !== JSON.stringify([draft.jobs, draft.companies, draft.applications, draft.activeCompanyIds, draft.employerCompanyId])) return "Компании, вакансии и отклики сохраняются через сервер. Обновите страницу.";
+      const eventIds = new Set(catalog.history.map(event => event.id));
+      draft.history = draft.history.filter(event => !eventIds.has(event.id));
+      localStorage.setItem(key, JSON.stringify(localOnly(draft)));
       store.refresh();
       return null;
-    } catch (error) { return error instanceof CompanyRegistrationError || error instanceof ModeratorApplicationError ? error.message : "Не удалось сохранить изменения. Проверь свободное место и доступ к хранилищу браузера."; }
+    } catch (error) {
+      return error instanceof CompanyRegistrationError || error instanceof ModeratorApplicationError ? error.message : "Не удалось сохранить изменения в браузере.";
+    }
+  } };
+}
+const stores = new Map<string, ReturnType<typeof createStore>>();
+function getStore(user: AccountIdentity | null) {
+  const key = `${user?.id || "guest"}:${user?.role || "guest"}`;
+  if (!stores.has(key)) stores.set(key, createStore(user));
+  return stores.get(key)!;
 }
 export function usePlatform() {
-  const { role, userId } = useDemoSession();
-  const data = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  const ready = useSyncExternalStore(store.subscribe, () => true, () => false);
-  const actorId = demoActorId(data, { role, userId });
-  return { data, ready, update, actorId };
+  const { user, ready: sessionReady } = useDemoSession();
+  const store = getStore(user);
+  const remote = getCatalogStore(user?.id || null, user?.role);
+  const recruiting = useRecruiting();
+  const stored = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
+  const catalog = useSyncExternalStore(sessionReady ? remote.subscribe : noSubscription, remote.getSnapshot, remote.getServerSnapshot);
+  const hydrated = useSyncExternalStore(store.subscribe, () => true, () => false);
+  const data = useMemo(() => merge(stored, catalog.catalog, recruiting.data, user), [stored, catalog.catalog, recruiting.data, user]);
+  const refreshRecruiting = recruiting.refresh;
+  const refresh = useCallback(async () => { await Promise.all([remote.refresh(), refreshRecruiting()]); }, [remote, refreshRecruiting]);
+  return { data, ready: sessionReady && hydrated && catalog.ready && recruiting.ready, error: sessionReady ? catalog.error || recruiting.error : "", refresh,
+    mutate: remote.mutate, update: store.update, actorId: user?.id || "guest" };
 }
 
 export function useUnreadNotifications(role: Role) {
-  const { userId } = useDemoSession();
-  const count = (data: Platform) => {
-    const actorId = demoActorId(data, { role, userId });
-    return data.notifications.filter(n => n.role === role && (!n.recipientId || n.recipientId === actorId) && !n.read).length;
-  };
-  return useSyncExternalStore(store.subscribe, () => count(store.getSnapshot()), () => count(initialPlatform));
+  const { data, actorId } = usePlatform();
+  return data.notifications.filter(n => n.role === role && (!n.recipientId || n.recipientId === actorId) && !n.read).length;
 }

@@ -1,12 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "@/components/icon";
-import { useDemoSession } from "./demo-session";
-import { useSeeker } from "@/components/seeker/store";
-import { usePlatform } from "@/components/platform/store";
+import { authClient } from "@/lib/auth-client";
+import { authError } from "@/lib/auth-errors";
 
 type Mode = "login" | "register" | "forgot";
 type FieldName = "name" | "email" | "password" | "confirmation";
@@ -20,10 +18,6 @@ const content = {
 };
 
 export function AuthForm({ mode }: { mode: Mode }) {
-  const router = useRouter();
-  const { signIn, registerRole } = useDemoSession();
-  const { save: saveSeeker } = useSeeker();
-  const { update: updatePlatform } = usePlatform();
   const [formError, setFormError] = useState("");
   const [values, setValues] = useState<Values>({ name: "", email: "", password: "", confirmation: "" });
   const [errors, setErrors] = useState<Errors>({});
@@ -33,10 +27,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [submittedEmail, setSubmittedEmail] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const successHeading = useRef<HTMLHeadingElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copy = content[mode];
 
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   useEffect(() => { if (status === "success") successHeading.current?.focus(); }, [status]);
 
   function change(field: FieldName, value: string) {
@@ -44,7 +36,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setErrors(current => ({ ...current, [field]: undefined, ...(field === "password" ? { confirmation: undefined } : {}) }));
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (status === "loading") return;
     setFormError("");
@@ -62,38 +54,21 @@ export function AuthForm({ mode }: { mode: Mode }) {
       return;
     }
     setStatus("loading");
-    if (mode === "login" || mode === "register") {
-      if (mode === "register") {
-        const name = values.name.trim().replace(/\s+/g, " ");
-        const email = values.email.trim();
-        const failure = role === "employer"
-          ? updatePlatform(draft => {
-              const employer = draft.users.find(user => user.id === "hr");
-              if (employer) { employer.name = name; employer.email = email; }
-              else draft.users.push({ id: "hr", name, email, role: "employer", blocked: false });
-              // A new employer registers their company separately; existing companies stay intact.
-              draft.employerAccountId = crypto.randomUUID();
-              draft.employerCompanyId = null;
-            })
-          : saveSeeker(current => ({ ...current, profile: { ...current.profile, name, email } }));
-        if (failure) { setFormError(failure); setStatus("idle"); return; }
-        if (role === "seeker") {
-          const accountFailure = updatePlatform(draft => { draft.seekerAccountId = crypto.randomUUID(); });
-          if (accountFailure) { setFormError(accountFailure); setStatus("idle"); return; }
-        }
-        registerRole(role === "employer" ? "employer" : "seeker");
-      }
-      else signIn();
+    try {
+      const email = values.email.trim().toLowerCase();
+      const result = mode === "register"
+        ? await authClient.signUp.email({ name: values.name.trim(), email, password: values.password, accountType: role === "employer" ? "employer" : "seeker" })
+        : mode === "login"
+          ? await authClient.signIn.email({ email, password: values.password })
+          : await authClient.requestPasswordReset({ email, redirectTo: "/reset-password" });
+      if (result.error) { setFormError(authError(result.error)); setStatus("idle"); return; }
       setValues(current => ({ ...current, password: "", confirmation: "" }));
-      router.replace(mode === "register" && role === "employer" ? "/dashboard/employer/company" : "/");
-      return;
+      if (mode === "forgot") { setSubmittedEmail(email); setStatus("success"); return; }
+      // Clear any previous account's private UI state after switching accounts.
+      window.location.assign(mode === "register" && role === "employer" ? "/dashboard/employer/company" : "/");
+    } catch {
+      setFormError(authError(null)); setStatus("idle");
     }
-    // Только локальная демонстрация ожидания. Никаких сетевых запросов или хранения пароля.
-    timer.current = setTimeout(() => {
-      setSubmittedEmail(values.email.trim());
-      setValues(current => ({ ...current, password: "", confirmation: "" }));
-      setStatus("success");
-    }, 500);
   }
 
   function field(name: FieldName, label: string, placeholder: string, autoComplete: string) {
@@ -117,23 +92,20 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </button>}
       </div>
       {error && <p id={`${name}-error`} className="mt-2 text-xs text-[#a4352d]">{error}</p>}
-      {name === "password" && <p id="password-hint" className="mt-2 text-xs text-muted">Минимум 8 символов. Для демо не используй настоящий пароль.</p>}
+      {name === "password" && <p id="password-hint" className="mt-2 text-xs text-muted">Минимум 8 символов.</p>}
     </div>;
   }
 
   if (status === "success" && mode !== "login") {
     return <div className="py-6 sm:py-10">
       <span className="flex size-14 items-center justify-center rounded-2xl bg-lime"><Icon name="check" className="size-7" /></span>
-      <p className="eyebrow mt-7 text-muted">ДЕМОНСТРАЦИЯ ЗАВЕРШЕНА</p>
+      <p className="eyebrow mt-7 text-muted">ВОССТАНОВЛЕНИЕ ДОСТУПА</p>
       <h1 ref={successHeading} tabIndex={-1} className="mt-3 text-3xl font-semibold tracking-tight outline-none">
-        {mode === "register" ? "Всё готово к знакомству" : "Запрос на восстановление готов"}
+        Проверьте почту
       </h1>
       <p className="mt-4 break-words text-sm leading-7 text-muted">
-        {mode === "register" && <>Форма для роли «{role === "seeker" ? "Соискатель" : "Работодатель"}» заполнена. После подключения сервера на <strong className="text-ink">{submittedEmail}</strong> будет отправляться письмо для подтверждения.</>}
-        {mode === "forgot" && <>После подключения сервера на <strong className="text-ink">{submittedEmail}</strong> будет отправляться ссылка для сброса пароля, если аккаунт существует.</>}
+        Если аккаунт с адресом <strong className="text-ink">{submittedEmail}</strong> существует, мы отправили инструкцию для восстановления. Ссылка действует 30 минут.
       </p>
-      <p className="mt-5 rounded-xl bg-[#f0f4e8] p-4 text-xs leading-6 text-[#5d6f48]">Это UI-демонстрация. Аккаунт и сессия не создаются, пароли не сохраняются, письма не отправляются.</p>
-      <Link href={mode === "forgot" ? "/reset-password" : "/verify-email"} className="btn btn-light mt-6 w-full">{mode === "forgot" ? "Показать смену пароля" : "Показать подтверждение email"}</Link>
       <Link href="/login" className="btn btn-primary mt-7 w-full">
         Перейти ко входу<Icon name="arrow" className="size-4" />
       </Link>
@@ -147,9 +119,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
     <p className="eyebrow text-[#738554]">{mode === "register" ? "ПРИСОЕДИНЯЙСЯ К JOBHUB" : mode === "forgot" ? "ВОССТАНОВЛЕНИЕ ДОСТУПА" : "РАДЫ ВИДЕТЬ ТЕБЯ"}</p>
     <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{copy.title}</h1>
     <p className="mt-3 text-sm leading-6 text-muted">{copy.subtitle}</p>
-    <p id="auth-demo-note" className="mt-5 rounded-xl border border-[#e0e8d3] bg-[#f3f6ed] px-4 py-3 text-xs leading-5 text-[#5d6f48]">Демо интерфейса: данные не отправляются, аккаунты не создаются. Используй тестовый email и пароль.</p>
 
-    <form ref={form} noValidate onSubmit={submit} aria-describedby="auth-demo-note" aria-busy={status === "loading"} className="mt-6 space-y-5">
+    <form ref={form} noValidate onSubmit={submit} aria-busy={status === "loading"} className="mt-6 space-y-5">
       {mode === "register" && <fieldset disabled={status === "loading"}>
         <legend className="mb-3 text-sm font-medium">Я хочу</legend>
         <div className="grid grid-cols-2 gap-3">
@@ -169,7 +140,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       {Object.values(errors).some(Boolean) && <p role="alert" className="text-xs text-[#a4352d]">Проверь отмеченные поля.</p>}
       {formError && <p role="alert" className="text-sm text-[#a4352d]">{formError}</p>}
       <button type="submit" disabled={status === "loading"} className="btn btn-primary w-full">
-        {status === "loading" ? "Проверяем форму…" : copy.button}<Icon name="arrow" className="size-4" />
+        {status === "loading" ? "Подождите…" : copy.button}<Icon name="arrow" className="size-4" />
       </button>
     </form>
     <div className="mt-6 border-t border-line pt-6 text-center text-sm text-muted">

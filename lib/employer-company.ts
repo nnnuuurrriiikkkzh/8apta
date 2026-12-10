@@ -74,7 +74,7 @@ export function createEmployerCompany(data: Platform, details: CompanyDetails) {
   // Freeze legacy ownership before changing the active company pointer.
   const legacy = data.companies.find(company => company.id === data.employerCompanyId);
   if (legacy && !legacy.ownerId) legacy.ownerId = employerId(data);
-  const company: Company = { ...input, id: crypto.randomUUID(), logo: "", verified: false, blocked: false, ownerId: employerId(data), ownerName: data.users?.find(user => user.id === "hr")?.name || "Владелец компании" };
+  const company: Company = { ...input, id: crypto.randomUUID(), logo: "", verified: false, blocked: false, ownerId: employerId(data), ownerName: data.users?.find(user => user.id === employerId(data))?.name || "Владелец компании" };
   data.companies.push(company);
   switchCompany(data, company.id);
   return company;

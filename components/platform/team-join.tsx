@@ -22,7 +22,7 @@ export function TeamJoin({ company }: { company: Company }) {
     <Notice>{notice}</Notice>
     {open && <Modal title="Заявка в команду" onClose={() => setOpen(false)}><form className="space-y-5" onSubmit={event => {
       event.preventDefault(); if (!requireSignIn()) return; const form = new FormData(event.currentTarget);
-      const profile = role === "seeker" ? seeker.profile : data.users.find(user => user.id === "hr");
+      const profile = role === "seeker" ? seeker.profile : data.users.find(user => user.id === actorId);
       const failure = update(draft => requestTeamAccess(draft, { companyId: company.id, userId: actorId, name: profile?.name || "", email: profile?.email || "", role: String(form.get("role")) as CompanyRole, message: String(form.get("message")).trim(), accountRole: role }));
       setError(failure || ""); if (!failure) { setOpen(false); setNotice("Заявка отправлена. Решение появится в разделе «Мои команды»."); }
     }}><p className="text-sm text-muted">{company.name} · Владелец рассмотрит заявку и назначит роль.</p><Field label="Желаемая роль"><select className="field" name="role" defaultValue="recruiter">{Object.entries(companyRoles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="О себе и опыте"><textarea className="field" required minLength={10} maxLength={2000} name="message" rows={4} /></Field><Notice error>{error}</Notice><button className="btn btn-primary">Отправить заявку</button></form></Modal>}

@@ -1,40 +1,36 @@
 "use client";
 import { createContext, useContext, useCallback, useMemo, useSyncExternalStore } from "react";
 import { Icon } from "./icon";
-import { demoFavoriteIds } from "@/lib/favorite-seed";
 import { createCachedBrowserStore } from "@/lib/cached-browser-store";
 import { useRequireSignIn } from "./auth/require-sign-in";
 import { useDemoSession } from "./auth/demo-session";
 const emptyIds: string[] = [];
-const key = "jobhub-favorites";
-const seed = JSON.stringify({ version: 1, ids: demoFavoriteIds });
-let memory: string | null = null;
-function snapshot() { if (memory !== null) return memory; try { return localStorage.getItem(key) || seed; } catch { return seed; } }
 const Context = createContext<{ ids: string[]; toggle: (id: string) => void }>({ ids: [], toggle: () => {} });
-function parse(raw: string): string[] {
-  let ids: string[] = [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) ids = Array.from(new Set([...parsed.filter((id): id is string => typeof id === "string"), ...demoFavoriteIds]));
-    else if (parsed?.version === 1 && Array.isArray(parsed.ids)) ids = parsed.ids.filter((id: unknown): id is string => typeof id === "string");
-    else ids = demoFavoriteIds;
-  } catch { ids = demoFavoriteIds; }
-  return ids;
-}
-const store = createCachedBrowserStore({ read: snapshot, parse, initial: demoFavoriteIds, keys: [key] });
-function toggleStored(id: string) {
+function createStore(userId: string) {
+  const key = `jobhub-favorites-v2:${userId}`;
+  let memory: string | null = null;
+  const store = createCachedBrowserStore({
+    keys: [key], initial: emptyIds,
+    read: () => { if (memory !== null) return memory; try { return localStorage.getItem(key) || "[]"; } catch { return "[]"; } },
+    parse(raw): string[] { try { const ids = JSON.parse(raw); return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []; } catch { return []; } },
+  });
+  return { ...store, toggle(id: string) {
     const ids = store.getFreshSnapshot();
-    const next = ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
-    const value = JSON.stringify({ version: 1, ids: next });
+    const value = JSON.stringify(ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
     try { localStorage.setItem(key, value); memory = null; } catch { memory = value; }
     store.refresh();
-  }
+  } };
+}
+const stores = new Map<string, ReturnType<typeof createStore>>();
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
+  const { userId, signedIn } = useDemoSession();
+  const key = userId || "guest";
+  if (!stores.has(key)) stores.set(key, createStore(key));
+  const store = stores.get(key)!;
   const storedIds = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  const { signedIn } = useDemoSession();
   const requireSignIn = useRequireSignIn();
   const ids = signedIn ? storedIds : emptyIds;
-  const toggle = useCallback((id: string) => { if (requireSignIn()) toggleStored(id); }, [requireSignIn]);
+  const toggle = useCallback((id: string) => { if (requireSignIn()) store.toggle(id); }, [requireSignIn, store]);
   const value = useMemo(() => ({ ids, toggle }), [ids, toggle]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

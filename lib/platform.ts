@@ -10,9 +10,9 @@ import type { ModeratorApplication } from "./moderator-applications";
 
 export const jobStatuses = { Draft: "Черновик", Pending: "На проверке", Published: "Опубликована", Rejected: "Отклонена", Closed: "Закрыта", Archived: "В архиве" } as const;
 export type JobStatus = keyof typeof jobStatuses;
-export type Vacancy = Job & { companyId?: string; status: JobStatus; publishedAt: string; reason: string; conditions: string };
-export type Company = { id: string; name: string; city: string; industry: string; size: string; website: string; description: string; email: string; logo: string; verified: boolean; blocked: boolean; ownerId?: string; ownerName?: string; branches?: CompanyBranch[] };
-export type Response = Application & { mine?: boolean; resume?: Resume };
+export type Vacancy = Job & { companyId?: string; status: JobStatus; publishedAt: string; reason: string; conditions: string; version?: number; moderationLocked?: boolean; isDemo?: boolean };
+export type Company = { id: string; name: string; city: string; industry: string; size: string; website: string; description: string; email: string; logo: string; verified: boolean; blocked: boolean; ownerId?: string; ownerName?: string; branches?: CompanyBranch[]; version?: number; isDemo?: boolean; legacyId?: string; moderationReason?: string };
+export type Response = Application & { mine?: boolean; resume?: Resume; version?: number; companyId?: string; companyName?: string; jobTitle?: string; jobCity?: string; updatedAt?: string };
 export type Role = "seeker" | "employer" | "moderator" | "admin";
 export const roleLabels: Record<Role, string> = { seeker: "Соискатель", employer: "Работодатель", moderator: "Модератор", admin: "Администратор" };
 export const roleHomes: Record<Role, string> = { seeker: "/dashboard/seeker", employer: "/dashboard/employer", moderator: "/moderator", admin: "/admin" };

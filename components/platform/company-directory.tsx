@@ -14,7 +14,7 @@ import { ReportButton } from "./reports";
 import { Badge, Empty, Field, Panel } from "./ui";
 
 export function Companies({ id }: { id?: string }) {
-  const { data, ready } = usePlatform();
+  const { data, ready, error } = usePlatform();
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("");
   const [industry, setIndustry] = useState("");
@@ -31,6 +31,7 @@ export function Companies({ id }: { id?: string }) {
   function reset() { setQuery(""); setCity(""); setIndustry(""); setOnlyOpen(false); setSort("jobs"); }
 
   if (!ready) return <main id="main" className="shell py-12" role="status">Загружаем компании…</main>;
+  if (error && !company && !companies.length) return <main id="main" className="shell py-12"><h1 className="text-2xl font-semibold">Не удалось загрузить компании</h1><p className="mt-3">Повтори загрузку выше.</p></main>;
   if (id && !company) return <main id="main" className="shell py-12"><Empty headingLevel="h1" title="Компания недоступна" text="Профиль не найден или скрыт из каталога." href="/companies" label="Все компании" /></main>;
 
   if (company) {
@@ -59,7 +60,7 @@ export function Companies({ id }: { id?: string }) {
         <aside className="min-w-0 space-y-5 lg:sticky lg:top-6"><TeamJoin company={company} />
           <Panel><h2 className="text-lg font-semibold">Коротко о компании</h2><dl className="mt-5 space-y-4 text-sm">{[["Направление", company.industry], ["Город", company.city], ["Размер команды", company.size]].map(([label, value]) => <div key={label}><dt className="text-xs text-muted">{label}</dt><dd className="mt-1 break-words">{value}</dd></div>)}</dl></Panel>
           <section id="company-contacts" className="scroll-mt-6"><Panel><h2 className="text-lg font-semibold">Контакты</h2><div className="mt-5 space-y-5 text-sm"><div><p className="text-xs text-muted">Email</p><a href={`mailto:${company.email}`} className="mt-1 block break-all underline underline-offset-4">{company.email}</a></div>{/^https?:\/\//i.test(company.website) && <div><p className="text-xs text-muted">Сайт</p><a href={company.website} target="_blank" rel="noopener noreferrer" className="mt-1 block break-all underline underline-offset-4">{company.website.replace(/^https?:\/\//i, "")} ↗</a></div>}</div><div className="mt-6 border-t border-line pt-4"><ReportButton type="company" target={company.name} targetId={company.id} /></div></Panel></section>
-          <p className="px-2 text-xs leading-6 text-muted">Учебный профиль. Компания, контакты и вакансии вымышлены.</p>
+          {company.isDemo && <p className="px-2 text-xs leading-6 text-muted">Учебный профиль. Компания, контакты и вакансии вымышлены.</p>}
         </aside>
       </div>
       <Link href="/companies" className="mt-9 inline-block text-sm font-semibold underline underline-offset-4">← Вернуться к компаниям</Link>

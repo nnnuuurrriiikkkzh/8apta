@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { companyRoles, companyRoleDetails, teamRequestStatuses, decideTeamRequest, changeCompanyMember, withdrawTeamRequest, type CompanyRole } from "@/lib/company-team";
-import { accessibleCompanies, employerCompany, companyRole, canManageCompany, switchCompany } from "@/lib/employer-company";
+import { accessibleCompanies, employerCompany, companyRole, canManageCompany } from "@/lib/employer-company";
 import { usePlatform } from "./store";
 import { Badge, Empty, Field, Heading, Modal, Notice, Panel, Stats } from "./ui";
 
@@ -33,9 +33,9 @@ export function CompanyTeam() {
 }
 
 export function MyTeams() {
-  const { data, update, actorId } = usePlatform(); const router = useRouter(); const [error, setError] = useState("");
+  const { data, update, mutate, actorId } = usePlatform(); const router = useRouter(); const [error, setError] = useState("");
   const companies = accessibleCompanies(data, actorId); const requests = data.teamRequests?.filter(request => request.userId === actorId) || [];
-  return <><Heading title="Мои команды" text="Компании, в которых у тебя есть доступ, и твои заявки на вступление." /><Notice error>{error}</Notice><div className="space-y-4">{companies.map(company => { const role = companyRole(data, actorId, company.id); return <Panel key={company.id}><h2 className="text-xl font-semibold">{company.name}</h2><p className="my-3 text-sm text-muted">{role === "owner" ? "Владелец" : role ? companyRoles[role] : "Нет доступа"}{company.blocked ? " · Компания скрыта" : ""}</p><button className="btn btn-primary" disabled={company.blocked} onClick={() => { const failure = update(draft => switchCompany(draft, company.id, actorId)); setError(failure || ""); if (!failure) router.push("/dashboard/employer"); }}>Открыть рабочий кабинет</button></Panel>; })}</div>
+  return <><Heading title="Мои команды" text="Компании, в которых у тебя есть доступ, и твои заявки на вступление." /><Notice error>{error}</Notice><div className="space-y-4">{companies.map(company => { const role = companyRole(data, actorId, company.id); return <Panel key={company.id}><h2 className="text-xl font-semibold">{company.name}</h2><p className="my-3 text-sm text-muted">{role === "owner" ? "Владелец" : role ? companyRoles[role] : "Нет доступа"}{company.blocked ? " · Компания скрыта" : ""}</p><button className="btn btn-primary" disabled={company.blocked} onClick={async () => { try { await mutate("/api/account/active-company", "POST", { companyId: company.id }); router.push("/dashboard/employer"); } catch(error) { setError((error as Error).message); } }}>Открыть рабочий кабинет</button></Panel>; })}</div>
     <h2 className="mb-4 mt-8 text-2xl font-semibold">Мои заявки</h2><div className="space-y-4">{requests.map(request => <Panel key={request.id}><Link href={`/companies/${request.companyId}`} className="text-lg font-semibold underline">{data.companies.find(company => company.id === request.companyId)?.name || "Компания"}</Link><p className="mt-3 text-sm">{teamRequestStatuses[request.status]} · {companyRoles[request.role]}</p>{request.decision && <p className="mt-3 break-words text-sm text-muted">{request.decision}</p>}{request.status === "Pending" && <button className="btn btn-light mt-4" onClick={() => setError(update(draft => withdrawTeamRequest(draft, request.id, actorId)) || "")}>Отозвать заявку</button>}</Panel>)}</div>
     {!requests.length && <Empty title="Ты ещё не подавал заявки" text="Открой страницу компании и нажми «Подать заявку в команду»." href="/companies" label="Найти компанию" />}
   </>;

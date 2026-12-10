@@ -13,7 +13,7 @@ import { usePlatform } from "./store";
 import { Badge, Empty, Field, Heading, Modal, Notice, Panel } from "./ui";
 
 export function Support({ admin = false }: { admin?: boolean }) {
-  const { data, update } = usePlatform();
+  const { data, update, actorId } = usePlatform();
   const { data: seeker } = useSeeker();
   const { role, home } = useDemoSession();
   const requireSignIn = useRequireSignIn();
@@ -30,7 +30,7 @@ export function Support({ admin = false }: { admin?: boolean }) {
   const ownTickets = data.supportTickets.filter(ticket => admin ? allowed : ticket.ownerRole === role);
   const list = ownTickets.filter(ticket => (!status || ticket.status === status) && `${ticket.subject} ${ticket.name} ${ticket.category}`.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru"))).sort((a,b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const ticket = ownTickets.find(item => item.id === params.get("ticket"));
-  const person = role === "seeker" ? seeker.profile : data.users.find(user => user.id === (role === "employer" ? "hr" : role === "moderator" ? "mod" : "admin"));
+  const person = role === "seeker" ? seeker.profile : data.users.find(user => user.id === actorId);
 
   function open(id?: string) {
     setReply(""); setError("");

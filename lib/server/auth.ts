@@ -8,11 +8,15 @@ import { sendAccountMail } from "./mail";
 
 const nameSchema = z.string().trim().min(2).max(100).transform(value => value.replace(/\s+/g, " "));
 const publicRoles = ["seeker", "employer"] as const;
+const secret = process.env.BETTER_AUTH_SECRET;
+if (!secret || secret.length < 32 || secret.startsWith("REPLACE_")) {
+  throw new Error("Укажите случайный BETTER_AUTH_SECRET: выполните npm run backend:setup или настройте окружение сервера.");
+}
 
 export const auth = betterAuth({
   appName: "JobHub",
   baseURL: process.env.BETTER_AUTH_URL,
-  secret: process.env.BETTER_AUTH_SECRET,
+  secret,
   database: prismaAdapter(db, { provider: "postgresql", transaction: true }),
   emailAndPassword: {
     enabled: true,
@@ -75,9 +79,13 @@ export const auth = betterAuth({
     user: { create: { before: async user => ({ data: {
       ...user, role: user.accountType === "employer" ? "employer" : "seeker", blocked: false,
     } }) } },
-    session: { create: { before: async session => {
-      const user = await db.user.findUnique({ where: { id: session.userId }, select: { blocked: true } });
-      if (!user || user.blocked) throw new APIError("FORBIDDEN", { message: "Вход в этот аккаунт ограничен." });
+    session: { create: { before: async (session, context) => {
+      // Signup creates the user and session in one transaction. Read through
+      // the auth adapter so the new, not-yet-committed user is visible here.
+      const user = context
+        ? await context.context.internalAdapter.findUserById(session.userId)
+        : await db.user.findUnique({ where: { id: session.userId } });
+      if (!user || ("blocked" in user && user.blocked)) throw new APIError("FORBIDDEN", { message: "Вход в этот аккаунт ограничен." });
     } } },
   },
 });

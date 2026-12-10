@@ -2,17 +2,18 @@
 
 import { useCallback, useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { isDemoSignedIn, useDemoSession } from "./demo-session";
+import { useDemoSession } from "./demo-session";
 
-// This gates the local demo UI, not server access. Check again at action time
-// so an open form cannot submit after the user signs out in another tab.
+// UI guard only. Protected pages and API handlers also validate the server session.
 export function useRequireSignIn() {
   const router = useRouter();
+  const { signedIn, ready } = useDemoSession();
   return useCallback(() => {
-    if (isDemoSignedIn()) return true;
+    if (ready && signedIn) return true;
+    if (!ready) return false;
     router.push("/login");
     return false;
-  }, [router]);
+  }, [router, ready, signedIn]);
 }
 
 export function RequireSignIn({ children }: { children: ReactNode }) {

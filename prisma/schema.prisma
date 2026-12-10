@@ -16,10 +16,17 @@ model User {
   role          String    @default("seeker")
   accountType   String    @default("seeker")
   blocked       Boolean   @default(false)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
   sessions      Session[]
   accounts      Account[]
+  companies     Company[] @relation("CompanyOwner")
+  activeCompanyId String?
+  activeCompany Company? @relation("ActiveCompany", fields: [activeCompanyId], references: [id], onDelete: SetNull)
+  catalogEvents CatalogEvent[]
+  seekerProfile SeekerProfile?
+  resumes       Resume[]
+  applications  JobApplication[]
 
   @@map("users")
 }
@@ -27,9 +34,9 @@ model User {
 model Session {
   id        String   @id
   token     String   @unique
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
   ipAddress String?
   userAgent String?
   userId    String
@@ -48,12 +55,12 @@ model Account {
   accessToken           String?
   refreshToken          String?
   idToken               String?
-  accessTokenExpiresAt  DateTime?
-  refreshTokenExpiresAt DateTime?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
   scope                 String?
   password              String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
 
   @@unique([providerId, accountId])
   @@index([userId])
@@ -64,10 +71,199 @@ model Verification {
   id         String   @id
   identifier String
   value      String
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
 
   @@index([identifier])
   @@map("verifications")
+}
+
+enum VacancyStatus {
+  Draft
+  Pending
+  Published
+  Rejected
+  Closed
+  Archived
+}
+
+model Company {
+  id               String @id @default(uuid())
+  ownerId          String?
+  owner            User? @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  selectedBy       User[] @relation("ActiveCompany")
+  name             String @db.VarChar(120)
+  nameKey          String @unique
+  city             String @db.VarChar(80)
+  industry         String @db.VarChar(120)
+  size             String @db.VarChar(80)
+  email            String @db.VarChar(254)
+  website          String @default("") @db.VarChar(500)
+  description      String
+  logoData         Bytes?
+  logoMime         String?
+  verified         Boolean @default(false)
+  blocked          Boolean @default(false)
+  moderationReason String @default("")
+  isDemo           Boolean @default(false)
+  legacyId         String?
+  version          Int @default(1)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+  branches         CompanyBranch[]
+  jobs             Vacancy[]
+  events           CatalogEvent[]
+
+  @@unique([ownerId, legacyId])
+  @@index([ownerId])
+  @@index([blocked, city])
+  @@map("companies")
+}
+
+model CompanyBranch {
+  id        String @id @default(uuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String @db.VarChar(100)
+  city      String @db.VarChar(80)
+  address   String @db.VarChar(250)
+  position  Int @default(0)
+  jobs      Vacancy[]
+
+  @@unique([id, companyId])
+  @@index([companyId])
+  @@map("company_branches")
+}
+
+model Vacancy {
+  id               String @id @default(uuid())
+  companyId        String
+  company          Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  branchId         String?
+  branch           CompanyBranch? @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict)
+  title            String @db.VarChar(120)
+  category         String @db.VarChar(120)
+  format           String @db.VarChar(40)
+  employment       String @db.VarChar(60)
+  experience       String @db.VarChar(40)
+  min              Int
+  max              Int
+  tags             String[]
+  description      String
+  tasks            String[]
+  requirements     String[]
+  conditions       String
+  status           VacancyStatus @default(Draft)
+  reason           String @default("")
+  moderationLocked Boolean @default(false)
+  color            String @default("#e9e1fa")
+  featured         Boolean @default(false)
+  legacyId         String?
+  version          Int @default(1)
+  publishedAt      DateTime? @db.Timestamptz(3)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+  applications     JobApplication[]
+
+  @@unique([companyId, legacyId])
+  @@index([companyId, status])
+  @@index([status, publishedAt])
+  @@index([branchId, companyId])
+  @@map("vacancies")
+}
+
+model CatalogEvent {
+  id        String @id @default(uuid())
+  actorId   String
+  actor     User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  action    String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([companyId, createdAt])
+  @@map("catalog_events")
+}
+
+model SeekerProfile {
+  userId     String @id
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String @default("") @db.VarChar(120)
+  phone      String @default("") @db.VarChar(40)
+  city       String @default("") @db.VarChar(80)
+  bio        String @default("")
+  avatarData Bytes?
+  avatarMime String?
+  version    Int @default(1)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("seeker_profiles")
+}
+
+enum ResumeVisibility {
+  private
+  application
+}
+
+model Resume {
+  id           String @id @default(uuid())
+  ownerId      String
+  owner        User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title        String @db.VarChar(120)
+  name         String @db.VarChar(100)
+  email        String @db.VarChar(254)
+  phone        String @default("") @db.VarChar(40)
+  city         String @db.VarChar(80)
+  summary      String @default("")
+  skills       String @default("")
+  experience   String @default("")
+  education    String @default("")
+  languages    String @default("")
+  portfolio    String @default("") @db.VarChar(500)
+  visibility   ResumeVisibility @default(private)
+  fileName     String @default("") @db.VarChar(180)
+  fileData     Bytes?
+  legacyId     String?
+  version      Int @default(1)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  applications JobApplication[]
+
+  @@unique([ownerId, legacyId])
+  @@index([ownerId, updatedAt])
+  @@map("resumes")
+}
+
+enum ApplicationStatus {
+  Submitted
+  Viewed
+  Interview
+  Accepted
+  Rejected
+  Withdrawn
+}
+
+model JobApplication {
+  id             String @id @default(uuid())
+  applicantId    String
+  applicant      User @relation(fields: [applicantId], references: [id], onDelete: Restrict)
+  jobId          String
+  job            Vacancy @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  resumeId       String?
+  resume         Resume? @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  resumeSnapshot Json
+  fileData       Bytes?
+  jobTitle       String @db.VarChar(120)
+  companyName    String @db.VarChar(120)
+  jobCity        String @db.VarChar(80)
+  coverLetter    String @default("")
+  status         ApplicationStatus @default(Submitted)
+  version        Int @default(1)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([applicantId, createdAt])
+  @@index([jobId, status])
+  @@map("job_applications")
 }

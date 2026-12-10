@@ -5,9 +5,9 @@ export type Resume = {
   id: string; title: string; name: string; email: string; phone: string; city: string;
   summary: string; skills: string; experience: string; education: string; languages: string;
   portfolio: string; visibility: "private" | "application";
-  fileName: string; fileData: string; updatedAt: string;
+  fileName: string; fileData: string; updatedAt: string; fileUrl?: string; version?: number; legacyId?: string;
 };
-export type SeekerData = { version: 1; demoVersion?: 1; profile: SeekerProfile; resumes: Resume[] };
+export type SeekerData = { version: 1; demoVersion?: 1; profileVersion?: number; profile: SeekerProfile; resumes: Resume[] };
 
 export const initialSeekerData: SeekerData = {
   version: 1,

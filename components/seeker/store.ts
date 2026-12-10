@@ -1,39 +1,14 @@
 "use client";
+import { useMemo } from "react";
+import { accountSeeker } from "@/lib/account-data";
+import { useDemoSession } from "@/components/auth/demo-session";
+import { useRecruiting } from "@/components/platform/recruiting-store";
 
-import { useSyncExternalStore } from "react";
-import { initialSeekerData, type SeekerData } from "@/lib/seeker";
-import { createCachedBrowserStore } from "@/lib/cached-browser-store";
-
-const key = "jobhub-seeker-v1";
-const seed = JSON.stringify(initialSeekerData);
-function snapshot() { try { return localStorage.getItem(key) || seed; } catch { return seed; } }
-function parse(raw: string): SeekerData {
-  try {
-    const value = JSON.parse(raw);
-    if (value?.version !== 1 || !value.profile || !Array.isArray(value.resumes)) return initialSeekerData;
-    if (!Object.keys(initialSeekerData.profile).every(key => typeof value.profile[key] === "string")) return initialSeekerData;
-    if (!value.resumes.every((item: Record<string, unknown>) => item && Object.keys(initialSeekerData.resumes[0]).every(key => typeof item[key] === "string") && ["private", "application"].includes(String(item.visibility)))) return initialSeekerData;
-    if (value.demoVersion !== 1) {
-      return { ...value, demoVersion: 1, resumes: [...value.resumes, ...initialSeekerData.resumes.filter(example => !value.resumes.some((resume: { id: string }) => resume.id === example.id))] };
-    }
-    return value;
-  } catch { return initialSeekerData; }
-}
-
-const store = createCachedBrowserStore({ read: snapshot, parse, initial: initialSeekerData, keys: [key] });
-function save(change: (current: SeekerData) => SeekerData): string | null {
-    try {
-      localStorage.setItem(key, JSON.stringify(change(store.getFreshSnapshot())));
-      store.refresh();
-      return null;
-    } catch {
-      return "Не удалось сохранить изменения. Проверь доступ к хранилищу браузера или уменьши размер вложений.";
-    }
-}
 export function useSeeker() {
-  const data = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  const ready = useSyncExternalStore(store.subscribe, () => true, () => false);
-  return { data, ready, save };
+  const { user } = useDemoSession();
+  const remote = useRecruiting();
+  const data = useMemo(() => remote.data.seeker || accountSeeker(user), [remote.data.seeker, user]);
+  return { data, ready: remote.ready, available: Boolean(remote.data.seeker), error: remote.error, refresh: remote.refresh, mutate: remote.mutate };
 }
 
 export async function readAttachment(file: File, kind: "avatar" | "pdf"): Promise<string> {
