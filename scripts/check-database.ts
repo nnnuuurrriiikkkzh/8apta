@@ -3,7 +3,7 @@ import pg from "pg";
 import { databasePoolConfig, databaseUrl } from "../lib/database-config";
 
 dotenv.config({ quiet: true });
-const tables = ["users", "sessions", "accounts", "verifications", "companies", "company_branches", "vacancies", "catalog_events", "seeker_profiles", "resumes", "job_applications", "_prisma_migrations", "company_members", "team_requests"];
+const tables = ["users", "sessions", "accounts", "verifications", "companies", "company_branches", "vacancies", "catalog_events", "seeker_profiles", "resumes", "job_applications", "_prisma_migrations", "company_members", "team_requests", "user_access_events"];
 async function main() {
   const migration = process.argv.includes("--migration");
   const client = new pg.Client({ ...databasePoolConfig(process.env), connectionString: databaseUrl(process.env, migration) });

@@ -6,6 +6,8 @@ import { createWriteStream } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
+import { testAdminUsers } from "./admin-users.integration.mjs";
+import { testAdminUsersUI } from "./admin-users-ui.integration.mjs";
 import { testTeamUI } from "./team-ui.integration.mjs";
 import { testTeam } from "./team.integration.mjs";
 import { testCatalog } from "./catalog.integration.mjs";
@@ -198,8 +200,10 @@ try {
 
   const teamFixture = await testTeam({ actor, guest, admin: bob, client, password, ok, restart: async () => { await stopServer(); await startServer(); } });
 
+  const adminFixture = await testAdminUsers({ actor, guest, admin: bob, seeker: alice, client, password, ok, run, root, adminEmail: bobEmail });
+
   const webRole = `jobhub_web_${randomUUID().replaceAll("-", "")}`;
-  const protectedTables = ["users", "sessions", "accounts", "verifications", "companies", "company_branches", "vacancies", "catalog_events", "seeker_profiles", "resumes", "job_applications", "company_members", "team_requests", "_prisma_migrations"];
+  const protectedTables = ["users", "sessions", "accounts", "verifications", "companies", "company_branches", "vacancies", "catalog_events", "seeker_profiles", "resumes", "job_applications", "company_members", "team_requests", "user_access_events", "_prisma_migrations"];
   const relationList = protectedTables.map(name => `public.${client.escapeIdentifier(name)}`).join(", ");
   await client.query(`CREATE ROLE ${client.escapeIdentifier(webRole)} NOLOGIN`);
   try {
@@ -264,6 +268,7 @@ try {
     ok("браузер: регистрация, имена, вход/выход, роли, поддельная демосессия и мобильные настройки");
     await testRecruitingUI({ browser, origin, root, fixture: recruitingFixture, ok });
     await testTeamUI({ browser, origin, root, fixture: teamFixture, ok });
+    await testAdminUsersUI({ browser, origin, root, fixture: adminFixture, ok });
   }
   console.log(`Backend integration: ${completed} checks passed.`);
 } finally {

@@ -25,5 +25,7 @@ export function databaseUrl(environment: Environment, migration = false): string
 export function databasePoolConfig(environment: Environment) {
   const max = Number(environment.DATABASE_POOL_MAX || 5);
   if (!Number.isInteger(max) || max < 1 || max > 50) throw new Error("DATABASE_POOL_MAX должен быть целым числом от 1 до 50.");
-  return { connectionString: databaseUrl(environment), max, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000 };
+  // Prisma's pg adapter serializes timestamps as UTC without an offset and reads them as UTC.
+  // Keep SQL defaults and application writes on the same clock even when local PostgreSQL uses another zone.
+  return { connectionString: databaseUrl(environment), options: "-c timezone=UTC", max, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000 };
 }

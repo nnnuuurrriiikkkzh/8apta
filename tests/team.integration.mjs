@@ -61,6 +61,7 @@ export async function testTeam({ actor, guest, admin, client, password, ok, rest
   expect(await member.request(`/api/team/members/${membership.id}`, { version: 3, role: null }, {}, "PATCH"), 403);
   await restart();
   assert.equal((await catalog(member)).companyMembers.find(m => m.id === membership.id).role, "admin");
+  expect(await member.request("/api/admin/users"), 403);
   const secondCompany = expect(await owner.request("/api/companies", { ...companyBody, name: `${companyBody.name} другой офис` }), 201).id;
   expect(await member.request("/api/account/active-company", { companyId: secondCompany }), 404);
   expect(await member.request("/api/jobs", { ...jobBody, companyId: secondCompany }), 404);
