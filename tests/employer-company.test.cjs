@@ -22,7 +22,7 @@ test('Validation rejects blank descriptions, duplicate names and unsafe website 
  for(const invalid of [{...details,description:'   '},{...details,name:'  демо   компания  '},{...details,website:'javascript:alert(1)'},{...details,email:'bad'},{...details,size:''}])assert.throws(()=>api.createEmployerCompany(data,invalid));
  assert.equal(JSON.stringify(data),before);assert.equal(Object.keys(api.companyErrors({...details,website:'https://example.com'})).length,0);
 });
-test('Blocked, incomplete and missing companies cannot post; a second registration cannot own earlier jobs',()=>{
+test('Blocked, incomplete and missing companies cannot post; jobs follow the active company',()=>{
  const data=fixture();const company=api.createEmployerCompany(data,details);const job={companyId:company.id,company:company.name};
  company.blocked=true;assert.equal(api.employerCanPost(data),false);company.blocked=false;company.description='short';assert.equal(api.employerCanPost(data),false);company.description=details.description;
  api.createEmployerCompany(data,{...details,name:'Another Team'});assert.equal(api.ownsJob(data,job),false);data.activeCompanyIds.hr='missing';assert.equal(api.employerCanPost(data),false);

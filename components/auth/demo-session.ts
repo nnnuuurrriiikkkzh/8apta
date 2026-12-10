@@ -1,7 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { type Role, roleHomes } from "@/lib/platform";
+import { type Role } from "@/lib/platform";
+import { demoSessionHome, parseDemoSession, type DemoIdentity } from "@/lib/demo-auth";
 
 // Только состояние интерфейса. Этот флаг не является серверной авторизацией.
 const key = "jobhub-demo-session";
@@ -15,7 +16,7 @@ function snapshot() {
 }
 
 export function isDemoSignedIn() {
-  return ["active", "seeker", "employer", "moderator", "admin"].includes(snapshot());
+  return parseDemoSession(snapshot()) !== null;
 }
 
 function subscribe(callback: () => void) {
@@ -27,14 +28,15 @@ function subscribe(callback: () => void) {
   return () => { listeners.delete(callback); window.removeEventListener("storage", onStorage); };
 }
 
-function setSignedIn(active: boolean, role: Role = "seeker") {
+function setSignedIn(active: boolean, role: Role = "seeker", identity: DemoIdentity = {}) {
+  const value = identity.userId ? JSON.stringify({ role, ...identity }) : role;
   try {
-    if (active) localStorage.setItem(key, role);
+    if (active) localStorage.setItem(key, value);
     else localStorage.removeItem(key);
     fallback = null;
   } catch {
     // При недоступном хранилище вход работает до перезагрузки страницы.
-    fallback = active ? role : "";
+    fallback = active ? value : "";
   }
   listeners.forEach(callback => callback());
 }
@@ -42,15 +44,16 @@ function setSignedIn(active: boolean, role: Role = "seeker") {
 export function useDemoSession() {
   const value = useSyncExternalStore(subscribe, snapshot, () => "");
   const ready = useSyncExternalStore(subscribe, () => true, () => false);
-  const role: Role = ["employer", "moderator", "admin"].includes(value) ? value as Role : "seeker";
-  function signIn(selectedRole?: Role) {
+  const session = parseDemoSession(value);
+  const role: Role = session?.role || "seeker";
+  function signIn(selectedRole?: Role, identity: DemoIdentity = {}) {
     let next = selectedRole;
     if (!next) { try { next = localStorage.getItem(accountRoleKey) === "employer" ? "employer" : "seeker"; } catch { next = "seeker"; } }
-    setSignedIn(true, next);
+    setSignedIn(true, next, identity);
   }
   function registerRole(next: "seeker" | "employer") {
     try { localStorage.setItem(accountRoleKey, next); } catch { /* UI role still works for this visit. */ }
     setSignedIn(true, next);
   }
-  return { signedIn: ["active", "seeker", "employer", "moderator", "admin"].includes(value), ready, role, home: roleHomes[role], signIn, registerRole, signOut: () => setSignedIn(false) };
+  return { signedIn: session !== null, ready, role, userId: session?.userId, moderatorApplicant: session?.moderatorApplicant === true, home: demoSessionHome(session || { role }), signIn, registerRole, signOut: () => setSignedIn(false) };
 }

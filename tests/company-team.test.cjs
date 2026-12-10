@@ -33,6 +33,13 @@ test('One employer owns several independent companies and can switch back after 
  assert.throws(()=>company.switchCompany(data,'liniya'));data.employerAccountId='new-account';data.employerCompanyId=null;
  assert.equal(company.accessibleCompanies(data).length,0);assert.throws(()=>company.switchCompany(data,first));
 });
+test('An existing legacy company keeps its owner and jobs after another company is registered',()=>{
+ const data=structuredClone(initialPlatform);data.employerCompanyId='liniya';const legacy=data.companies.find(c=>c.id==='liniya');
+ const original=JSON.stringify(data.jobs);company.createEmployerCompany(data,details);
+ assert.equal(legacy.ownerId,'hr');assert.equal(company.accessibleCompanies(data).length,2);
+ company.switchCompany(data,'liniya');assert.equal(company.employerCompany(data).id,'liniya');assert.equal(JSON.stringify(data.jobs),original);
+ assert.equal(company.ownsJob(data,data.jobs.find(job=>job.company===legacy.name)),true);
+});
 test('Requests require an owned available company and cannot be duplicated or sent by its owner',()=>{
  const data=fixture();request(data);assert.throws(()=>request(data));assert.throws(()=>request(data,'hr'));assert.throws(()=>request(data,'other','liniya'));
  data.companies.find(c=>c.id===data.employerCompanyId).blocked=true;assert.throws(()=>request(data,'other'));

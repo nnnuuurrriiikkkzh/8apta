@@ -1,0 +1,14 @@
+"use client";
+import { CitySelect } from "@/components/city-select";
+import type { CompanyBranch } from "@/lib/company-branches";
+import { Field } from "./ui";
+
+export function CompanyBranches({ branches, enabled, onEnabledChange, onChange, usedIds, city }: { branches: CompanyBranch[]; enabled: boolean; onEnabledChange: (enabled: boolean) => void; onChange: (branches: CompanyBranch[]) => void; usedIds: string[]; city: string }) {
+  function add() { onChange([...branches, { id: crypto.randomUUID(), name: "", city, address: "" }]); }
+  function change(id: string, key: keyof CompanyBranch, value: string) { onChange(branches.map(branch => branch.id === id ? { ...branch, [key]: value } : branch)); }
+  return <section className="rounded-2xl border border-line bg-[#f7f9f3] p-4 sm:p-5" aria-label="Филиалы компании">
+    <label className="flex cursor-pointer items-start gap-3 text-sm font-semibold"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-ink" checked={enabled} disabled={usedIds.length > 0} onChange={event => { onEnabledChange(event.target.checked); if (event.target.checked && !branches.length) add(); }} />У компании есть филиалы</label>
+    <p className="mt-2 text-xs leading-6 text-muted">Основной город компании остаётся один. Для каждого дополнительного офиса укажи город и адрес — их можно будет выбрать в вакансии.</p>
+    {enabled && <div className="mt-5 space-y-4">{branches.map((branch, index) => <div key={branch.id} className="rounded-xl border border-line bg-white p-4"><div className="mb-4 flex items-center justify-between gap-3"><h3 className="text-sm font-semibold">Филиал {index + 1}</h3><button type="button" disabled={usedIds.includes(branch.id)} className="text-xs text-muted underline disabled:no-underline" aria-label={`Удалить филиал ${index + 1}`} onClick={() => onChange(branches.filter(item => item.id !== branch.id))}>Удалить</button></div><div className="grid gap-4 sm:grid-cols-2"><Field label={`Название филиала ${index + 1}`}><input className="field" required maxLength={100} value={branch.name} onChange={event => change(branch.id, "name", event.target.value)} placeholder="Например, офис на Абая" /></Field><Field label={`Город филиала ${index + 1}`}><CitySelect required value={branch.city} onValueChange={value => change(branch.id, "city", value)} /></Field></div><div className="mt-4"><Field label={`Адрес филиала ${index + 1}`}><input required className="field" maxLength={250} value={branch.address} onChange={event => change(branch.id, "address", event.target.value)} placeholder="Улица, дом, офис" /></Field></div>{usedIds.includes(branch.id) && <p className="mt-3 text-xs leading-5 text-muted">Для удаления сначала перенеси связанные вакансии в другой офис или филиал.</p>}</div>)}<button className="btn btn-light" type="button" onClick={add}>+ Добавить филиал</button></div>}
+  </section>;
+}

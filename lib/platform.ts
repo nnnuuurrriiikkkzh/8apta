@@ -4,11 +4,14 @@ import type { Resume } from "./seeker";
 import { addSeekerDemo } from "./seeker-demo";
 import { initialSupportTickets, type SupportTicket } from "./support";
 import type { CompanyMember, TeamRequest } from "./company-team";
+import { multiValueJobFilters, selectedFilterValues } from "./job-filters";
+import type { CompanyBranch } from "./company-branches";
+import type { ModeratorApplication } from "./moderator-applications";
 
 export const jobStatuses = { Draft: "Черновик", Pending: "На проверке", Published: "Опубликована", Rejected: "Отклонена", Closed: "Закрыта", Archived: "В архиве" } as const;
 export type JobStatus = keyof typeof jobStatuses;
 export type Vacancy = Job & { companyId?: string; status: JobStatus; publishedAt: string; reason: string; conditions: string };
-export type Company = { id: string; name: string; city: string; industry: string; size: string; website: string; description: string; email: string; logo: string; verified: boolean; blocked: boolean; ownerId?: string; ownerName?: string };
+export type Company = { id: string; name: string; city: string; industry: string; size: string; website: string; description: string; email: string; logo: string; verified: boolean; blocked: boolean; ownerId?: string; ownerName?: string; branches?: CompanyBranch[] };
 export type Response = Application & { mine?: boolean; resume?: Resume };
 export type Role = "seeker" | "employer" | "moderator" | "admin";
 export const roleLabels: Record<Role, string> = { seeker: "Соискатель", employer: "Работодатель", moderator: "Модератор", admin: "Администратор" };
@@ -33,6 +36,7 @@ export type Platform = {
   activeCompanyIds?: Record<string, string>;
   companyMembers?: CompanyMember[];
   teamRequests?: TeamRequest[];
+  moderatorApplications?: ModeratorApplication[];
 };
 
 export const initialPlatform: Platform = addSeekerDemo({
@@ -42,7 +46,7 @@ export const initialPlatform: Platform = addSeekerDemo({
   applications,
   messages: [{ id: "msg-demo", applicationId: "demo-3", author: "employer", text: "Мария, здравствуйте! Приглашаем вас обсудить вакансию. Когда вам будет удобно?", date: "2026-10-28T10:30:00.000Z", read: false }],
   notifications: [{ id: "welcome", role: "seeker", title: "Добро пожаловать в демокабинет", text: "Здесь уже есть вымышленные резюме, отклики и переписки. Открой любой раздел и попробуй изменить данные.", href: "/dashboard/seeker", date: "2026-11-05T06:00:00.000Z", read: true }],
-  reports: [], history: [], searches: [], supportTickets: initialSupportTickets,
+  reports: [], history: [], searches: [], supportTickets: initialSupportTickets, moderatorApplications: [],
   users: [{ id: "me", name: "Александр Ким", email: "alex.demo@example.com", role: "seeker", blocked: false }, { id: "hr", name: "Елена Соколова", email: "hr@example.com", role: "employer", blocked: false }, { id: "mod", name: "Олег Иванов", email: "moderator@example.com", role: "moderator", blocked: false }, { id: "admin", name: "Анна Пак", email: "admin@example.com", role: "admin", blocked: false }],
   categories, preferences: { email: true, messages: true, applications: true, profileVisible: false }, settings: { name: "JobHub", support: "support@example.com", moderation: false, registration: true }, subscription: "Free",
 });
@@ -56,14 +60,16 @@ export function notify(data: Platform, role: Role, title: string, text: string, 
 export function visibleJobs(data: Platform) { return data.jobs.filter(job => job.status === "Published" && !data.companies.find(c => c.name === job.company)?.blocked); }
 export function dateLabel(date: string) { return new Date(date).toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" }); }
 
-export function matchesSearch(job: Vacancy, query: string) {
-  const p = new URLSearchParams(query);
-  const text = `${job.title} ${job.company} ${job.category} ${job.tags.join(" ")}`.toLowerCase();
-  return text.includes((p.get("q") || "").trim().toLowerCase())
-    && ["city", "category", "employment"].every(key => !p.get(key) || job[key as "city" | "category" | "employment"] === p.get(key))
-    && ["format", "experience"].every(key => !p.getAll(key).length || p.getAll(key).includes(job[key as "format" | "experience"]))
-    && job.min >= (Number(p.get("salary")) || 0)
-    && (!Number(p.get("days")) || Date.parse(job.publishedAt) >= Date.now() - Number(p.get("days")) * 86400000);
+export function matchesSearch(job: Vacancy, query: string | URLSearchParams, now = Date.now()) {
+  const p = typeof query === "string" ? new URLSearchParams(query) : query;
+  const text = `${job.title} ${job.company} ${job.category} ${job.tags.join(" ")}`.toLocaleLowerCase("ru");
+  return text.includes((p.get("q") || "").trim().toLocaleLowerCase("ru"))
+    && multiValueJobFilters.every(key => {
+      const values = selectedFilterValues(p, key);
+      return !values.length || values.includes(job[key]);
+    })
+    && job.min >= Math.max(0, Number(p.get("salary")) || 0)
+    && (!Number(p.get("days")) || Date.parse(job.publishedAt) >= now - Number(p.get("days")) * 86400000);
 }
 
 export function publishVacancy(data: Platform, job: Vacancy) {

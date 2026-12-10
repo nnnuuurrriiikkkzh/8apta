@@ -3,6 +3,7 @@ export type Job = {
   category: string; city: string; format: string; experience: string; employment: string;
   min: number; max: number; tags: string[]; date: string; featured?: boolean;
   description: string; tasks: string[]; requirements: string[];
+  locationType?: "headquarters" | "branch"; branchId?: string; branchName?: string; branchAddress?: string;
 };
 export const jobs: Job[] = [
   { id: "product-designer", title: "Product Designer", company: "Линия", letter: "л", color: "#e9e1fa", category: "Дизайн", city: "Алматы", format: "Удалённо", experience: "3–6 лет", employment: "Полная занятость", min: 650000, max: 950000, tags: ["Figma", "UX/UI", "Design Systems"], date: "29 октября 2026", featured: true, description: "Мы — Линия, команда, которая делает повседневные финансовые задачи проще. Ищем продуктового дизайнера, чтобы вместе создавать понятный и человечный цифровой опыт для малого бизнеса.", tasks: ["Проектировать пользовательские сценарии: от первых гипотез до готовых интерфейсов.", "Проводить исследования вместе с продуктовой командой и проверять решения на пользователях.", "Развивать дизайн-систему и поддерживать единый визуальный язык продукта.", "Работать в паре с разработчиками и сопровождать реализацию макетов."], requirements: ["От 3 лет опыта в продуктовом дизайне и портфолио с разбором решений.", "Уверенное владение Figma: компоненты, варианты и Auto Layout.", "Понимание UX-исследований и принципов доступности интерфейсов.", "Умение объяснять свои решения и открыто обсуждать обратную связь."] },
