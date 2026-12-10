@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useNotificationCount } from "./communication-store";
 import type { Platform, Role } from "@/lib/platform";
 import type { Catalog } from "@/lib/catalog";
 import { createCachedBrowserStore } from "@/lib/cached-browser-store";
@@ -14,7 +15,7 @@ import type { Recruiting } from "@/lib/recruiting";
 const noSubscription = () => () => {};
 
 function localOnly(data: Platform): Platform {
-  return { ...data, jobs: [], companies: [], applications: [], companyMembers: [], teamRequests: [], employerCompanyId: null, activeCompanyIds: {} };
+  return { ...data, messages: [], notifications: [], jobs: [], companies: [], applications: [], companyMembers: [], teamRequests: [], employerCompanyId: null, activeCompanyIds: {} };
 }
 function merge(local: Platform, remote: Catalog, recruiting: Recruiting, user: AccountIdentity | null): Platform {
   return { ...local, jobs: remote.jobs, companies: remote.companies, companyMembers: remote.companyMembers, teamRequests: remote.teamRequests, applications: recruiting.applications,
@@ -83,6 +84,6 @@ export function usePlatform() {
 }
 
 export function useUnreadNotifications(role: Role) {
-  const { data, actorId } = usePlatform();
-  return data.notifications.filter(n => n.role === role && (!n.recipientId || n.recipientId === actorId) && !n.read).length;
+  void role;
+  return useNotificationCount();
 }

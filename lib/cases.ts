@@ -1,0 +1,6 @@
+import type { SupportStatus } from "./support";
+export type CaseList<T> = { viewerId: string; items: T[]; total: number; page: number; pages: number; open: number; escalated?: number };
+export type Ticket = { id: string; ownerId: string; owner: { name: string; email: string }; subject: string; category: string; status: SupportStatus; version: number; createdAt: string; updatedAt: string };
+export type TicketDetail = { viewerId: string; item: Ticket; canManage: boolean; hasOlder: boolean; messages: { id: string; sequence: number; side: string; kind: string; text: string; createdAt: string; sender: { name: string } }[] };
+export type ReportCase = { id: string; type: "job" | "company"; targetId: string; target: string; reason: string; description: string; status: "Open" | "InReview" | "Resolved" | "Rejected"; decision: string; escalated: boolean; version: number; createdAt: string; updatedAt: string };
+export type ReportDetail = { viewerId: string; canReview: boolean; item: ReportCase & { targetVersion: number; reporter?: { name: string; email: string }; events: { id: string; decision: string; newStatus: ReportCase["status"]; hidden: boolean; warned: boolean; escalated: boolean; createdAt: string; actor: { name: string } | null }[] } };

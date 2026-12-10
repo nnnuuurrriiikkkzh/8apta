@@ -32,6 +32,15 @@ model User {
   applications  JobApplication[]
   memberships CompanyMember[]
   teamRequests TeamRequest[]
+  sentMessages ChatMessage[]
+  chatReads ChatRead[]
+  notifications Notification[]
+  notificationMessages Boolean @default(true)
+  notificationApplications Boolean @default(true)
+  supportTickets SupportTicket[]
+  supportMessages SupportMessage[]
+  reports Report[]
+  reportEvents ReportEvent[]
 
   @@map("users")
 }
@@ -139,6 +148,7 @@ model Company {
   events           CatalogEvent[]
   members CompanyMember[]
   teamRequests TeamRequest[]
+  reports Report[]
 
   @@unique([ownerId, legacyId])
   @@index([ownerId])
@@ -162,6 +172,7 @@ model CompanyBranch {
 }
 
 model Vacancy {
+  reports Report[]
   id               String @id @default(uuid())
   companyId        String
   company          Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
@@ -285,6 +296,9 @@ model JobApplication {
   coverLetter    String @default("")
   status         ApplicationStatus @default(Submitted)
   version        Int @default(1)
+  messages       ChatMessage[]
+  reads          ChatRead[]
+  notifications  Notification[]
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
@@ -305,6 +319,134 @@ model CompanyMember {
   @@unique([companyId, userId])
   @@index([userId])
   @@map("company_members")
+}
+
+model ChatMessage {
+  id String @id @default(uuid())
+  sequence Int @unique @default(autoincrement())
+  applicationId String
+  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  senderId String
+  sender User @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  side String
+  clientId String
+  text String @db.VarChar(3000)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([senderId, clientId])
+  @@index([applicationId, sequence])
+  @@index([senderId, createdAt])
+  @@map("chat_messages")
+}
+
+model ChatRead {
+  applicationId String
+  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  side String
+  through Int @default(0)
+  @@id([applicationId, userId])
+  @@map("chat_reads")
+}
+
+model Notification {
+  staffScope String?
+  id String @id @default(uuid())
+  sequence Int @unique @default(autoincrement())
+  recipientId String
+  recipient User @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  eventKey String
+  kind String
+  title String @db.VarChar(160)
+  text String @db.VarChar(500)
+  href String @db.VarChar(500)
+  companyId String?
+  applicationId String?
+  application JobApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  teamScope Boolean @default(false)
+  read Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([recipientId, eventKey])
+  @@index([recipientId, read, sequence])
+  @@map("notifications")
+}
+
+model SupportTicket {
+  id String @id @default(uuid())
+  ownerId String
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  clientId String
+  subject String @db.VarChar(120)
+  category String @db.VarChar(80)
+  status String @default("Open")
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  messages SupportMessage[]
+  @@unique([ownerId, clientId])
+  @@index([ownerId, updatedAt])
+  @@index([status, updatedAt])
+  @@map("support_tickets")
+}
+model SupportMessage {
+  id String @id @default(uuid())
+  sequence Int @unique @default(autoincrement())
+  ticketId String
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  senderId String
+  sender User @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  clientId String
+  side String
+  kind String @default("message")
+  text String @db.VarChar(4000)
+  oldStatus String?
+  newStatus String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([senderId, clientId])
+  @@index([ticketId, sequence])
+  @@map("support_messages")
+}
+model Report {
+  id String @id @default(uuid())
+  reporterId String
+  reporter User @relation(fields: [reporterId], references: [id], onDelete: Restrict)
+  clientId String
+  type String
+  companyId String
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  jobId String?
+  job Vacancy? @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  targetId String
+  target String @db.VarChar(120)
+  reason String @db.VarChar(80)
+  description String @db.VarChar(2000)
+  status String @default("Open")
+  decision String @default("") @db.VarChar(2000)
+  escalated Boolean @default(false)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  events ReportEvent[]
+  @@unique([reporterId, clientId])
+  @@index([reporterId, createdAt])
+  @@index([status, escalated, updatedAt])
+  @@map("reports")
+}
+model ReportEvent {
+  id String @id @default(uuid())
+  reportId String
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  actorId String?
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  oldStatus String
+  newStatus String
+  decision String @db.VarChar(2000)
+  hidden Boolean @default(false)
+  warned Boolean @default(false)
+  escalated Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([reportId, createdAt])
+  @@map("report_events")
 }
 model TeamRequest {
   id String @id @default(uuid())

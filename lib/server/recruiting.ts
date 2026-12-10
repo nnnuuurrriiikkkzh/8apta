@@ -1,4 +1,7 @@
 import "server-only";
+import { companyRecipients } from "./communication-access";
+import { notifyUsers } from "./notifications";
+import { applicationStatuses } from "@/lib/applications";
 import { Prisma } from "@/generated/prisma/client";
 import { companyAccess, lockCompanyAccess } from "./company-access";
 import { db } from "./db";
@@ -165,6 +168,11 @@ export async function submitApplication(actor: Actor, input: ApplyInput) {
         jobTitle: job.title, companyName: job.company.name, jobCity: job.branch?.city || job.company.city,
         coverLetter: input.coverLetter,
       }, select: applicationSelect });
+      await notifyUsers(tx, (await companyRecipients(tx, job.companyId)).filter(id => id !== actor.id), {
+        eventKey: `application:${application.id}`, kind: "application", title: "Новый отклик",
+        text: `Получен отклик на вакансию «${job.title}».`, href: `/dashboard/employer/applications?application=${application.id}`,
+        companyId: job.companyId, applicationId: application.id,
+      });
       return applicationDto(application, actor);
     });
   } catch (error) {
@@ -191,6 +199,10 @@ export async function changeApplicationStatus(actor: Actor, id: string, version:
     if (current.status === "Withdrawn") throw new ApiError(409, "Отклик уже отозван. Его статус нельзя изменить.");
     const changed = await tx.jobApplication.updateMany({ where: { id, version, status: { not: "Withdrawn" }, ...applicationAccess(actor) }, data: { status, version: { increment: 1 } } });
     if (!changed.count) throw new ApiError(409, "Статус уже изменён. Обновите список откликов.");
+    if (status !== "Withdrawn") await notifyUsers(tx, [current.applicantId], {
+      eventKey: `application:${id}:status:${version + 1}`, kind: "application", title: "Статус отклика изменён",
+      text: `«${current.jobTitle}»: ${applicationStatuses[status]}.`, href: "/dashboard/seeker/applications", applicationId: id,
+    });
     return applicationDto(await tx.jobApplication.findUniqueOrThrow({ where: { id }, select: applicationSelect }), actor);
   });
 }

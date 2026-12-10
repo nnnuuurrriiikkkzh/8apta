@@ -1,4 +1,6 @@
 import "server-only";
+import { companyRecipients } from "./communication-access";
+import { notifyUsers } from "./notifications";
 import { db } from "./db";
 import { ApiError, type Actor } from "./api";
 import { companyAccess, lockCompanyAccess } from "./company-access";
@@ -23,7 +25,12 @@ export async function joinTeam(actor: Actor, input: { companyId: string; role: s
     if (!company) throw new ApiError(404, "Компания не принимает заявки.");
     if (company.ownerId === actor.id || await tx.companyMember.findUnique({ where: { companyId_userId: { companyId: company.id, userId: actor.id } } })) throw new ApiError(409, "Вы уже в команде.");
     if (await tx.teamRequest.findFirst({ where: { companyId: company.id, userId: actor.id, status: "Pending" } })) throw new ApiError(409, "Заявка уже ожидает решения.");
-    return tx.teamRequest.create({ data: { ...input, userId: actor.id } });
+    const request = await tx.teamRequest.create({ data: { ...input, userId: actor.id } });
+    await notifyUsers(tx, await companyRecipients(tx, company.id, true), {
+      eventKey: `team:${request.id}`, kind: "team", title: "Заявка в команду", text: `В команду компании «${company.name}» поступила заявка.`,
+      href: "/dashboard/employer/team", companyId: company.id, teamScope: true,
+    });
+    return request;
   });
 }
 export async function decideRequest(actor: Actor, id: string, input: { version: number; status: "Accepted" | "Rejected" | "Withdrawn"; role?: string; reason: string }) {
@@ -43,6 +50,11 @@ export async function decideRequest(actor: Actor, id: string, input: { version: 
     }
     await tx.teamRequest.update({ where: { id }, data: { status: input.status, role: input.role || row.role, decision: input.reason, version: { increment: 1 } } });
     await tx.catalogEvent.create({ data: { actorId: actor.id, companyId: row.companyId, action: `Заявка ${row.user.name}: ${input.status}` } });
+    if (input.status !== "Withdrawn") await notifyUsers(tx, [row.userId], {
+      eventKey: `team:${id}:decision`, kind: "team", title: input.status === "Accepted" ? "Вы приняты в команду" : "Решение по заявке в команду",
+      text: input.status === "Accepted" ? "Компания приняла вашу заявку. Откройте раздел «Мои команды»." : "Компания отклонила заявку. Подробности доступны в разделе «Мои команды».",
+      href: row.user.role === "employer" ? "/dashboard/employer/memberships" : "/dashboard/seeker/team",
+    });
   });
 }
 export async function changeMember(actor: Actor, id: string, input: { version: number; role: string | null }) {

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useNotificationCount } from "@/components/platform/communication-store";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { useSeeker } from "./store";
@@ -16,6 +17,7 @@ export function Avatar({ name, src, large = false }: { name: string; src: string
 
 export function SeekerShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  const unread = useNotificationCount();
 
   const { signedIn, signOut, role, home } = useDemoSession();
   const { data, ready, available, error, refresh } = useSeeker();
@@ -28,7 +30,7 @@ export function SeekerShell({ children }: { children: React.ReactNode }) {
     ["/dashboard/seeker/favorites", "Избранные вакансии", "bookmark"],
     ["/dashboard/seeker/team", "Мои команды", "people"],
     ["/messages", "Сообщения", "people"],
-    ["/notifications", "Уведомления", "clock"],
+    ["/notifications", `Уведомления${unread ? ` · ${unread}` : ""}`, "clock"],
     ["/settings", "Настройки", "filter"],
     ["/support", "Служба поддержки", "people"],
     ["/jobs", "Найти работу", "search"],

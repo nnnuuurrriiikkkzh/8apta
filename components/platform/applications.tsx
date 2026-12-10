@@ -49,6 +49,7 @@ export function Applications({ employer = false }: { employer?: boolean }) {
         <div className="mt-4 flex flex-wrap gap-2">
           <button className="btn btn-light" onClick={() => { setSelected(app.id); setError(""); }}>{employer && app.resume ? "Посмотреть резюме" : "Детали отклика"}</button>
           {data.jobs.some(job => job.id === app.jobId && job.status === "Published") && <Link className="btn btn-light" href={`/jobs/${app.jobId}`}>Вакансия</Link>}
+          {(!employer || app.status !== "Withdrawn") && <Link className="btn btn-light" href={`${employer ? "/dashboard/employer/messages" : "/messages"}?application=${app.id}`}>Написать сообщение</Link>}
           {!employer && app.status !== "Withdrawn" && <button disabled={busy} className="px-3 py-2 text-sm text-muted underline" onClick={() => { setWithdraw(app); setError(""); }}>Отозвать</button>}
         </div>
       </Panel>)}</div>
