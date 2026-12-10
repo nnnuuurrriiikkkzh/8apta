@@ -6,6 +6,8 @@ import { createWriteStream } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
+import { testTeamUI } from "./team-ui.integration.mjs";
+import { testTeam } from "./team.integration.mjs";
 import { testCatalog } from "./catalog.integration.mjs";
 import { testCatalogUI } from "./catalog-ui.integration.mjs";
 import { testRecruiting } from "./recruiting.integration.mjs";
@@ -194,8 +196,10 @@ try {
 
   const recruitingFixture = await testRecruiting({ actor, guest, admin: bob, client, password, ok, restart: async () => { await stopServer(); await startServer(); } });
 
+  const teamFixture = await testTeam({ actor, guest, admin: bob, client, password, ok, restart: async () => { await stopServer(); await startServer(); } });
+
   const webRole = `jobhub_web_${randomUUID().replaceAll("-", "")}`;
-  const protectedTables = ["users", "sessions", "accounts", "verifications", "companies", "company_branches", "vacancies", "catalog_events", "seeker_profiles", "resumes", "job_applications", "_prisma_migrations"];
+  const protectedTables = ["users", "sessions", "accounts", "verifications", "companies", "company_branches", "vacancies", "catalog_events", "seeker_profiles", "resumes", "job_applications", "company_members", "team_requests", "_prisma_migrations"];
   const relationList = protectedTables.map(name => `public.${client.escapeIdentifier(name)}`).join(", ");
   await client.query(`CREATE ROLE ${client.escapeIdentifier(webRole)} NOLOGIN`);
   try {
@@ -259,6 +263,7 @@ try {
     assert.deepEqual(pageErrors, []);
     ok("браузер: регистрация, имена, вход/выход, роли, поддельная демосессия и мобильные настройки");
     await testRecruitingUI({ browser, origin, root, fixture: recruitingFixture, ok });
+    await testTeamUI({ browser, origin, root, fixture: teamFixture, ok });
   }
   console.log(`Backend integration: ${completed} checks passed.`);
 } finally {

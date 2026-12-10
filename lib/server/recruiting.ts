@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
+import { companyAccess, lockCompanyAccess } from "./company-access";
 import { db } from "./db";
 import { ApiError, type Actor } from "./api";
 import type { ApplyInput, ProfileInput, ResumeInput } from "@/lib/recruiting-validation";
@@ -27,8 +28,7 @@ function resumeDto(row: Prisma.ResumeGetPayload<{ select: typeof resumeSelect }>
     fileUrl: row.fileName ? `/api/resumes/${row.id}/file?v=${row.version}` : undefined };
 }
 function applicationAccess(actor: Actor): Prisma.JobApplicationWhereInput {
-  if (actor.role === "seeker") return { applicantId: actor.id };
-  if (actor.role === "employer") return { job: { company: { ownerId: actor.id } } };
+  if (["seeker", "employer"].includes(actor.role)) return { OR: [...(actor.role === "seeker" ? [{ applicantId: actor.id }] : []), { job: { company: { OR: [{ ownerId: actor.id }, companyAccess(actor, "applications")] } } }] };
   return { id: { in: [] } };
 }
 function applicationDto(row: Prisma.JobApplicationGetPayload<{ select: typeof applicationSelect }>, actor: Actor): Application {
@@ -178,14 +178,15 @@ export async function getApplication(actor: Actor, id: string) {
   return applicationDto(row, actor);
 }
 export async function changeApplicationStatus(actor: Actor, id: string, version: number, status: ApplicationStatus) {
-  if (actor.role === "seeker" ? status !== "Withdrawn" : actor.role !== "employer" || status === "Withdrawn") throw new ApiError(403, "Этот статус недоступен для вашей роли.");
+
   return db.$transaction(async tx => {
     const current = await tx.jobApplication.findFirst({ where: { id, ...applicationAccess(actor) }, select: applicationSelect });
     if (!current) throw new ApiError(404, "Отклик не найден.");
-    if (actor.role === "employer") {
-      await tx.$queryRaw`SELECT id FROM companies WHERE id = ${current.job.companyId} FOR SHARE`;
-      const company = await tx.company.findUnique({ where: { id: current.job.companyId }, select: { blocked: true } });
-      if (company?.blocked) throw new ApiError(403, "Компания скрыта модератором. Изменение статусов недоступно.");
+    if (status === "Withdrawn") {
+      if (current.applicantId !== actor.id) throw new ApiError(403, "Нельзя отозвать чужой отклик.");
+    } else {
+      if (current.applicantId === actor.id) throw new ApiError(403, "Нельзя рассматривать собственный отклик.");
+      await lockCompanyAccess(tx, actor, current.job.companyId, "applications");
     }
     if (current.status === "Withdrawn") throw new ApiError(409, "Отклик уже отозван. Его статус нельзя изменить.");
     const changed = await tx.jobApplication.updateMany({ where: { id, version, status: { not: "Withdrawn" }, ...applicationAccess(actor) }, data: { status, version: { increment: 1 } } });

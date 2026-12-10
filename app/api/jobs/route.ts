@@ -7,7 +7,7 @@ export async function GET(request: Request) { return api(async () => {
   return json({ jobs: (await catalogFor(null)).jobs.filter(job => matchesSearch(job, params)) });
 }); }
 export async function POST(request: Request) { return api(async () => {
-  const actor = await requireActor(request, ["employer"]);
+  const actor = await requireActor(request, ["seeker", "employer"]);
   const job = await saveVacancy(actor, null, await readBody(request, vacancyInputSchema));
   return json({ id: job.id }, 201);
 }); }

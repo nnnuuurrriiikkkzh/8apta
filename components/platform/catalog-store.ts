@@ -41,7 +41,7 @@ function createCatalogStore(viewerId: string | null) {
       if (listeners.size === 1) {
         window.addEventListener("focus", onFocus);
         window.addEventListener("storage", onStorage);
-        timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 60_000);
+        timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 15_000);
         queueMicrotask(() => { void refresh(); });
       }
       return () => {

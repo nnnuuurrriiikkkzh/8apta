@@ -14,10 +14,10 @@ import type { Recruiting } from "@/lib/recruiting";
 const noSubscription = () => () => {};
 
 function localOnly(data: Platform): Platform {
-  return { ...data, jobs: [], companies: [], applications: [], employerCompanyId: null, activeCompanyIds: {} };
+  return { ...data, jobs: [], companies: [], applications: [], companyMembers: [], teamRequests: [], employerCompanyId: null, activeCompanyIds: {} };
 }
 function merge(local: Platform, remote: Catalog, recruiting: Recruiting, user: AccountIdentity | null): Platform {
-  return { ...local, jobs: remote.jobs, companies: remote.companies, applications: recruiting.applications,
+  return { ...local, jobs: remote.jobs, companies: remote.companies, companyMembers: remote.companyMembers, teamRequests: remote.teamRequests, applications: recruiting.applications,
     categories: [...new Set([...local.categories, ...remote.jobs.map(job => job.category)])],
     employerCompanyId: remote.activeCompanyId,
     activeCompanyIds: user && remote.activeCompanyId ? { [user.id]: remote.activeCompanyId } : {},
@@ -48,9 +48,9 @@ function createStore(user: AccountIdentity | null) {
     try {
       const catalog = remote.getSnapshot().catalog;
       const draft = structuredClone(merge(store.getFreshSnapshot(), catalog, getRecruitingStore(user.id, user.role).getSnapshot().data, user));
-      const before = JSON.stringify([draft.jobs, draft.companies, draft.applications, draft.activeCompanyIds, draft.employerCompanyId]);
+      const before = JSON.stringify([draft.companyMembers, draft.teamRequests, draft.jobs, draft.companies, draft.applications, draft.activeCompanyIds, draft.employerCompanyId]);
       change(draft);
-      if (before !== JSON.stringify([draft.jobs, draft.companies, draft.applications, draft.activeCompanyIds, draft.employerCompanyId])) return "Компании, вакансии и отклики сохраняются через сервер. Обновите страницу.";
+      if (before !== JSON.stringify([draft.companyMembers, draft.teamRequests, draft.jobs, draft.companies, draft.applications, draft.activeCompanyIds, draft.employerCompanyId])) return "Компании, вакансии и отклики сохраняются через сервер. Обновите страницу.";
       const eventIds = new Set(catalog.history.map(event => event.id));
       draft.history = draft.history.filter(event => !eventIds.has(event.id));
       localStorage.setItem(key, JSON.stringify(localOnly(draft)));

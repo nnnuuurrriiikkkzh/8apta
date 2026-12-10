@@ -27,6 +27,8 @@ model User {
   seekerProfile SeekerProfile?
   resumes       Resume[]
   applications  JobApplication[]
+  memberships CompanyMember[]
+  teamRequests TeamRequest[]
 
   @@map("users")
 }
@@ -114,6 +116,8 @@ model Company {
   branches         CompanyBranch[]
   jobs             Vacancy[]
   events           CatalogEvent[]
+  members CompanyMember[]
+  teamRequests TeamRequest[]
 
   @@unique([ownerId, legacyId])
   @@index([ownerId])
@@ -266,4 +270,34 @@ model JobApplication {
   @@index([applicantId, createdAt])
   @@index([jobId, status])
   @@map("job_applications")
+}
+
+model CompanyMember {
+  id String @id @default(uuid())
+  companyId String
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role String
+  version Int @default(1)
+  joinedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([companyId, userId])
+  @@index([userId])
+  @@map("company_members")
+}
+model TeamRequest {
+  id String @id @default(uuid())
+  companyId String
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role String
+  message String
+  status String @default("Pending")
+  decision String @default("")
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([companyId, status])
+  @@index([userId])
+  @@map("team_requests")
 }

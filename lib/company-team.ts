@@ -3,9 +3,9 @@ import { companyOwnerId, CompanyRegistrationError, requireCompanyPermission } fr
 
 export const companyRoles = { admin: "Администратор компании", moderator: "Модератор", recruiter: "Рекрутер" } as const;
 export type CompanyRole = keyof typeof companyRoles;
-export const companyRoleDetails = { admin: "Профиль, вакансии, отклики, аналитика и управление командой.", moderator: "Создание, редактирование, публикация и закрытие вакансий.", recruiter: "Вакансии, резюме кандидатов, статусы откликов, переписка и аналитика." };
-export type CompanyMember = { id: string; companyId: string; userId: string; name: string; email: string; role: CompanyRole; joinedAt: string; accountRole: Role };
-export type TeamRequest = { id: string; companyId: string; userId: string; name: string; email: string; role: CompanyRole; message: string; status: "Pending" | "Accepted" | "Rejected" | "Withdrawn"; date: string; decision: string; accountRole: Role };
+export const companyRoleDetails = { admin: "Профиль, вакансии, отклики, аналитика и управление командой.", moderator: "Создание, редактирование, публикация и закрытие вакансий.", recruiter: "Вакансии, резюме кандидатов, статусы откликов и аналитика." };
+export type CompanyMember = { id: string; companyId: string; userId: string; name: string; email: string; role: CompanyRole; joinedAt: string; version?: number; accountRole: Role };
+export type TeamRequest = { id: string; companyId: string; userId: string; name: string; email: string; role: CompanyRole; message: string; status: "Pending" | "Accepted" | "Rejected" | "Withdrawn"; date: string; decision: string; version?: number; accountRole: Role };
 export const teamRequestStatuses = { Pending: "Ожидает решения", Accepted: "Принята", Rejected: "Отклонена", Withdrawn: "Отозвана" };
 
 function validRole(role: CompanyRole) {
