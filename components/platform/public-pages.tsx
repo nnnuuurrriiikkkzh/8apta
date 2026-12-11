@@ -2,13 +2,19 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRequireSignIn } from "@/components/auth/require-sign-in";
-import { useFavorites } from "@/components/favorites";
+import { SavedImport } from "./saved-import";
+import { CaseError } from "./case-ui";
+import { SaveButton, useFavorites } from "@/components/favorites";
 import { JobCard } from "@/components/job-card";
 import { visibleJobs } from "@/lib/platform";
 import { usePlatform } from "./store";
 import { Empty, Field, Heading, Notice, Panel } from "./ui";
 
-export function FavoritesPage(){const {ids}=useFavorites();const {data}=usePlatform();const jobs=visibleJobs(data).filter(j=>ids.includes(j.id));return <><Heading title="Избранные вакансии" text="Возвращайся к интересным предложениям, когда будешь готов сделать следующий шаг."/><p className="mb-5 text-sm text-muted">Доступных вакансий: {jobs.length}</p><div className="grid gap-4 xl:grid-cols-2">{jobs.map(j=><JobCard key={j.id} job={j}/>)}</div>{!jobs.length&&<Empty title="Сохрани первую возможность" text="Нажми на закладку у понравившейся вакансии. Закрытые и скрытые публикации здесь не отображаются." href="/jobs"/>}</>;}
+export function FavoritesPage(){
+ const {ids,availableIds,ready,error,refresh}=useFavorites(),{data,ready:catalogReady,error:catalogError}=usePlatform();
+ const jobs=visibleJobs(data).filter(j=>availableIds.includes(j.id)),unavailable=ids.filter(id=>!availableIds.includes(id));
+ return <><Heading title="Избранные вакансии" text="Сохранённые предложения доступны в вашем аккаунте на разных устройствах."/><SavedImport/><CaseError error={error} retry={refresh}/>{catalogError&&<Notice error>{catalogError}</Notice>}{!ready||!catalogReady?<p role="status">Загрузка избранного…</p>:!error&&<><p className="mb-5 text-sm text-muted">Всего сохранено: {ids.length}. Доступных вакансий: {jobs.length}</p><div className="grid gap-4 xl:grid-cols-2">{jobs.map(j=><JobCard key={j.id} job={j}/>)}{unavailable.map(id=><Panel key={id}><h2 className="font-semibold">Вакансия недоступна</h2><p className="my-4 text-sm text-muted">Публикация закрыта или скрыта. Можно удалить закладку.</p><SaveButton id={id} label/></Panel>)}</div>{!ids.length&&<Empty title="Сохрани первую возможность" text="Нажми на закладку у понравившейся вакансии." href="/jobs"/>}</>}</>;
+}
 
 export function About(){return <main id="main"><section className="hero-grid border-b border-line bg-[#eff4e7]"><div className="shell py-16 sm:py-24"><p className="eyebrow text-muted">О ПРОЕКТЕ</p><h1 className="mt-6 max-w-3xl text-4xl leading-tight font-semibold tracking-tight sm:text-6xl">Хорошая работа начинается<br/><span className="text-[#77934b]">с хорошего знакомства.</span></h1><p className="mt-7 max-w-xl text-base leading-8 text-muted">JobHub помогает людям находить команды, а компаниям — специалистов. Мы хотим, чтобы следующий карьерный шаг был понятным и осознанным.</p><div className="mt-8 flex flex-wrap gap-3"><Link className="btn btn-primary" href="/jobs">Найти работу →</Link><Link className="btn btn-light" href="/companies">Познакомиться с компаниями</Link></div></div></section><section className="shell py-14"><h2 className="mb-7 text-3xl font-semibold">Что для нас важно</h2><div className="grid gap-5 md:grid-cols-3">{[["01","Ясность","Зарплата, задачи и условия видны до отклика. Ты понимаешь, куда идёшь и чего ожидать."],["02","Диалог","Резюме открывает разговор. Переписка и понятные статусы помогают двигаться дальше."],["03","Доверие","Проверка публикаций и рассмотрение жалоб помогают поддерживать качество каталога."]].map(([n,title,text])=><Panel key={n}><span className="text-3xl text-[#99b16c]">{n}</span><h3 className="mt-5 text-xl font-semibold">{title}</h3><p className="mt-4 text-sm leading-7 text-muted">{text}</p></Panel>)}</div><p className="mt-8 text-sm leading-7 text-muted">Работодатели могут создать профиль компании и разместить свои вакансии. Учебные примеры отдельно отмечены на страницах компаний и вакансий.</p></section></main>;}
 

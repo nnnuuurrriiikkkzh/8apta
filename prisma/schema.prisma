@@ -37,6 +37,8 @@ model User {
   notifications Notification[]
   notificationMessages Boolean @default(true)
   notificationApplications Boolean @default(true)
+  favorites Favorite[]
+  savedSearches SavedSearch[]
   supportTickets SupportTicket[]
   supportMessages SupportMessage[]
   reports Report[]
@@ -172,6 +174,8 @@ model CompanyBranch {
 }
 
 model Vacancy {
+  favorites Favorite[]
+  searchNotifications Notification[]
   reports Report[]
   id               String @id @default(uuid())
   companyId        String
@@ -350,6 +354,8 @@ model ChatRead {
 }
 
 model Notification {
+  jobId String?
+  job Vacancy? @relation(fields: [jobId], references: [id], onDelete: Cascade)
   staffScope String?
   id String @id @default(uuid())
   sequence Int @unique @default(autoincrement())
@@ -463,4 +469,30 @@ model TeamRequest {
   @@index([companyId, status])
   @@index([userId])
   @@map("team_requests")
+}
+
+model Favorite {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId String
+  job Vacancy @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([userId, jobId])
+  @@index([jobId])
+  @@map("favorites")
+}
+model SavedSearch {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name String @db.VarChar(80)
+  query String @db.VarChar(16000)
+  queryKey String @db.VarChar(64)
+  alerts Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@unique([userId, queryKey])
+  @@index([alerts, id])
+  @@map("saved_searches")
 }

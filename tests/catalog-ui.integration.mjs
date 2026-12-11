@@ -114,8 +114,11 @@ export async function testCatalogUI({ page, browser, origin, root, ok }) {
     localStorage.setItem(`jobhub-platform-v2:${userId}`, JSON.stringify({ companies: [{ id: legacyId, ownerId: userId, name: "Компания из браузера", city: "Алматы", industry: "Образование", size: "11–50", email: "info@example.com", website: "", description: "Помогаем людям учиться новому и находить работу в интересной команде.", logo: "", branches: [] }], jobs: [{ id: legacyJob, companyId: legacyId, title: legacyTitle, category: "Разработка", city: "Алматы", format: "Удалённо", employment: "Полная занятость", experience: "1–3 года", min: 100000, max: 200000, tags: ["React"], description: "Разработка приложений для обучения и совместной работы.", tasks: ["Создавать приложения"], requirements: ["Знание React"], conditions: "Удалённая работа", status: "Published" }] }));
   }, { userId, legacyId, legacyJob, legacyTitle });
   await page.reload();
+  const importResponse = page.waitForResponse(r => r.url().endsWith("/api/catalog/import") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Перенести в базу", exact: true }).click();
-  await page.getByRole("button", { name: "Перенести в базу", exact: true }).waitFor({ state: "hidden" });
+  assert.equal((await importResponse).status(), 200);
+  await page.getByRole("combobox", { name: "Текущая компания", exact: true }).locator(`option[value="${legacyId}"]`).waitFor({ state: "attached" });
+  await page.waitForFunction(id => [...document.querySelectorAll("select")].some(select => select.value === id), legacyId);
   await navigate(page, `${origin}/dashboard/employer/jobs`);
   await page.getByRole("heading", { name: legacyTitle, exact: true }).waitFor();
   const localRaw = await page.evaluate(userId => localStorage.getItem(`jobhub-platform-v2:${userId}`), userId);

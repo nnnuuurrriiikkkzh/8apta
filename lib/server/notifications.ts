@@ -6,7 +6,7 @@ import { ApiError, type Actor } from "./api";
 import { conversationAccess } from "./communication-access";
 import { companyAccess } from "./company-access";
 
-type Event = { eventKey: string; kind: "message" | "application" | "team" | "support" | "report"; title: string; text: string; href: string; applicationId?: string; companyId?: string; teamScope?: boolean; staffScope?: "support" | "reports" };
+type Event = { eventKey: string; kind: "message" | "application" | "team" | "support" | "report" | "search"; title: string; text: string; href: string; jobId?: string; applicationId?: string; companyId?: string; teamScope?: boolean; staffScope?: "support" | "reports" };
 export async function notifyUsers(tx: Prisma.TransactionClient, recipients: string[], event: Event) {
   if (!recipients.length) return;
   const users = await tx.user.findMany({ where: { id: { in: [...new Set(recipients)] }, blocked: false,
@@ -19,6 +19,7 @@ async function visible(actor: Actor): Promise<Prisma.NotificationWhereInput> {
   return { recipientId: actor.id, AND: [
     { OR: [{ applicationId: null }, { application: conversationAccess(actor) }] },
     { OR: [{ teamScope: false }, { companyId: { in: teams.map(c => c.id) } }] },
+    { OR: [{ jobId: null }, { job: { status: "Published", company: { blocked: false, OR: [{ ownerId: null }, { owner: { blocked: false } }] } } }] },
     { OR: [{ staffScope: null }, ...(actor.role === "admin" ? [{ staffScope: { in: ["support", "reports"] } }] : actor.role === "moderator" ? [{ staffScope: "reports" }] : [])] },
   ] };
 }

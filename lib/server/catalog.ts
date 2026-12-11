@@ -1,4 +1,5 @@
 import "server-only";
+import { notifySavedSearches } from "./search-alerts";
 import { Prisma } from "@/generated/prisma/client";
 import { companyAccess, lockCompanyAccess, type Permission } from "./company-access";
 import { teamFor } from "./team";
@@ -153,13 +154,14 @@ export async function moderateCompany(actor: Actor, id: string, input: { version
     await record(tx, actor, id, `Компания ${company.name}: ${input.action === "block" ? "скрыта" : input.action === "verify" ? "подтверждена" : "возвращена на доработку"}. ${input.reason}`);
   });
 }
-export async function createVacancy(tx: Transaction, actor: Actor, input: VacancyInput, legacyId?: string) {
+export async function createVacancy(tx: Transaction, actor: Actor, input: VacancyInput, legacyId?: string, announce = true) {
   const company = await lockCompany(tx, input.companyId, actor, false, "jobs");
   if (company.blocked) throw new ApiError(403, "Компания скрыта. Публикация вакансий недоступна.");
   const { location, companyId, ...fields } = input;
   if (location !== "headquarters" && !company.branches.some(branch => branch.id === location)) throw new ApiError(400, "Выберите филиал этой компании.");
   const job = await tx.vacancy.create({ data: { ...fields, companyId, ...(legacyId ? { id: legacyId, legacyId } : {}), branchId: location === "headquarters" ? null : location, publishedAt: fields.status === "Published" ? new Date() : null } });
   await record(tx, actor, companyId, `${job.status === "Published" ? "Опубликована вакансия" : "Сохранён черновик"}: ${job.title}`);
+  if (announce && job.status === "Published") await notifySavedSearches(tx, job.id);
   return job;
 }
 export async function saveVacancy(actor: Actor, id: string | null, input: VacancyInput, version?: number) {
@@ -176,8 +178,10 @@ export async function saveVacancy(actor: Actor, id: string | null, input: Vacanc
       publishedAt: input.status === "Published" && previous.status !== "Published" ? new Date() : previous.publishedAt,
       version: { increment: 1 },
     } });
-    await record(tx, actor, company.id, `Сохранена вакансия: ${job.title}`); return job;
-  });
+    await record(tx, actor, company.id, `Сохранена вакансия: ${job.title}`);
+    if (job.status === "Published" && previous.status !== "Published") await notifySavedSearches(tx, job.id);
+    return job;
+  }, { timeout: 30000 });
 }
 export async function changeVacancyStatus(actor: Actor, id: string, input: { status: JobStatus; version: number; reason: string }) {
   return db.$transaction(async tx => {
@@ -193,5 +197,6 @@ export async function changeVacancyStatus(actor: Actor, id: string, input: { sta
       publishedAt: input.status === "Published" && job.status !== "Published" ? new Date() : job.publishedAt, version: { increment: 1 },
     } });
     await record(tx, actor, company.id, `Вакансия ${job.title}: ${jobStatuses[input.status]}.${staff ? ` ${input.reason}` : ""}`);
-  });
+    if (input.status === "Published" && job.status !== "Published") await notifySavedSearches(tx, id);
+  }, { timeout: 30000 });
 }

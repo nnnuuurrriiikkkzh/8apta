@@ -16,7 +16,7 @@ export async function POST(request: Request) { return api(async () => {
       const company = await createCompany(tx, actor, item.company, item.legacyId);
       for (const entry of item.jobs) {
         if (entry.job.companyId !== item.legacyId) throw new ApiError(400, "Вакансия относится к другой компании.");
-        const job = await createVacancy(tx, actor, { ...entry.job, companyId: company.id }, entry.legacyId);
+        const job = await createVacancy(tx, actor, { ...entry.job, companyId: company.id }, entry.legacyId, !entry.archivedStatus);
         if (entry.archivedStatus) await tx.vacancy.update({ where: { id: job.id }, data: { status: entry.archivedStatus } });
       }
       ids.push(company.id);

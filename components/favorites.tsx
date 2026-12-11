@@ -1,41 +1,20 @@
 "use client";
-import { createContext, useContext, useCallback, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import { Icon } from "./icon";
-import { createCachedBrowserStore } from "@/lib/cached-browser-store";
 import { useRequireSignIn } from "./auth/require-sign-in";
 import { useDemoSession } from "./auth/demo-session";
-const emptyIds: string[] = [];
-const Context = createContext<{ ids: string[]; toggle: (id: string) => void }>({ ids: [], toggle: () => {} });
-function createStore(userId: string) {
-  const key = `jobhub-favorites-v2:${userId}`;
-  let memory: string | null = null;
-  const store = createCachedBrowserStore({
-    keys: [key], initial: emptyIds,
-    read: () => { if (memory !== null) return memory; try { return localStorage.getItem(key) || "[]"; } catch { return "[]"; } },
-    parse(raw): string[] { try { const ids = JSON.parse(raw); return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []; } catch { return []; } },
-  });
-  return { ...store, toggle(id: string) {
-    const ids = store.getFreshSnapshot();
-    const value = JSON.stringify(ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
-    try { localStorage.setItem(key, value); memory = null; } catch { memory = value; }
-    store.refresh();
-  } };
+import { changeCommunication, useCommunication } from "./platform/communication-store";
+import type { SavedItems } from "@/lib/saved";
+const Context=createContext<{ids:string[];availableIds:string[];ready:boolean;error:string;refresh:()=>Promise<void>;toggle:(id:string)=>Promise<void>}>({ids:[],availableIds:[],ready:false,error:"",refresh:async()=>{},toggle:async()=>{}});
+export function FavoritesProvider({children}:{children:React.ReactNode}){
+ const {signedIn}=useDemoSession(),remote=useCommunication<SavedItems>("/api/saved"),requireSignIn=useRequireSignIn();
+ const pending=useRef(new Set<string>());
+ async function toggle(id:string){if(!requireSignIn()||pending.current.has(id))return;if(!remote.data)throw new Error("Сначала дождитесь загрузки избранного или обновите страницу.");pending.current.add(id);
+ try{await changeCommunication("/api/favorites","POST",{jobId:id,saved:!remote.data.ids.includes(id)});await remote.refresh();}finally{pending.current.delete(id);}}
+ return <Context.Provider value={{ids:signedIn?remote.data?.ids||[]:[],availableIds:signedIn?remote.data?.availableIds||[]:[],ready:remote.ready,error:remote.error,refresh:remote.refresh,toggle}}>{children}</Context.Provider>;
 }
-const stores = new Map<string, ReturnType<typeof createStore>>();
-export function FavoritesProvider({ children }: { children: React.ReactNode }) {
-  const { userId, signedIn } = useDemoSession();
-  const key = userId || "guest";
-  if (!stores.has(key)) stores.set(key, createStore(key));
-  const store = stores.get(key)!;
-  const storedIds = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  const requireSignIn = useRequireSignIn();
-  const ids = signedIn ? storedIds : emptyIds;
-  const toggle = useCallback((id: string) => { if (requireSignIn()) store.toggle(id); }, [requireSignIn, store]);
-  const value = useMemo(() => ({ ids, toggle }), [ids, toggle]);
-  return <Context.Provider value={value}>{children}</Context.Provider>;
-}
-export const useFavorites = () => useContext(Context);
-export function SaveButton({ id, label = false }: { id: string; label?: boolean }) {
-  const { ids, toggle } = useFavorites(); const saved = ids.includes(id);
-  return <button onClick={() => toggle(id)} aria-pressed={saved} aria-label={saved ? "Убрать из избранного" : "Сохранить вакансию"} title={saved ? "Убрать из избранного" : "Сохранить вакансию"} className={`flex items-center justify-center gap-2 rounded-lg border p-2.5 transition-colors ${saved ? "border-ink/20 bg-lime/50 text-ink" : "border-line bg-white text-muted hover:border-ink/40"} ${label ? "w-full py-3 text-sm font-medium" : ""}`}><Icon name="bookmark" className={saved ? "fill-current" : ""} />{label && (saved ? "В избранном" : "Сохранить вакансию")}</button>;
+export const useFavorites=()=>useContext(Context);
+export function SaveButton({id,label=false}:{id:string;label?:boolean}){
+ const {ids,toggle,ready}=useFavorites(),{signedIn}=useDemoSession(),[busy,setBusy]=useState(false),[error,setError]=useState("");const saved=ids.includes(id);
+ return <span className={label?"block w-full":"relative inline-block"}><button disabled={busy||(signedIn&&!ready)} onClick={async()=>{setBusy(true);setError("");try{await toggle(id);}catch(err){setError((err as Error).message);}finally{setBusy(false);}}} aria-pressed={saved} aria-label={saved?"Убрать из избранного":"Сохранить вакансию"} title={saved?"Убрать из избранного":"Сохранить вакансию"} className={`flex items-center justify-center gap-2 rounded-lg border p-2.5 transition-colors ${saved?"border-ink/20 bg-lime/50 text-ink":"border-line bg-white text-muted hover:border-ink/40"} ${label?"w-full py-3 text-sm font-medium":""}`}><Icon name="bookmark" className={saved?"fill-current":""}/>{label&&(busy?"Сохраняем…":saved?"В избранном":"Сохранить вакансию")}</button>{error&&<span role="alert" className="absolute right-0 z-20 mt-2 block w-64 rounded-xl border border-red-200 bg-white p-3 text-xs text-red-700 shadow-lg">{error}</span>}</span>;
 }
