@@ -4,6 +4,7 @@ import { prismaAdapter } from "@better-auth/prisma-adapter";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { z } from "zod";
 import { db } from "./db";
+import { siteSettings } from "./site-config";
 import { sendAccountMail } from "./mail";
 
 const nameSchema = z.string().trim().min(2).max(100).transform(value => value.replace(/\s+/g, " "));
@@ -59,6 +60,7 @@ export const auth = betterAuth({
   },
   hooks: {
     before: createAuthMiddleware(async ctx => {
+      if (ctx.path === "/sign-up/email" && !(await siteSettings()).registration) throw new APIError("FORBIDDEN", { message: "Регистрация временно закрыта. Вход в существующие аккаунты доступен." });
       if (ctx.path === "/sign-up/email" || ctx.path === "/update-user") {
         if (["role", "blocked", "emailVerified"].some(key => key in (ctx.body || {})) ||
           (ctx.path === "/update-user" && "accountType" in (ctx.body || {}))) {

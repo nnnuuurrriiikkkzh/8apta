@@ -6,6 +6,8 @@ import { createWriteStream } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
+import { testPlatformConfig } from "./platform-config.integration.mjs";
+import { testPlatformConfigUI } from "./platform-config-ui.integration.mjs";
 import { testSaved } from "./saved.integration.mjs";
 import { testSavedUI } from "./saved-ui.integration.mjs";
 import { testCases } from "./cases.integration.mjs";
@@ -107,17 +109,17 @@ try {
   await client.connect();
   await mkdir(mailDir, { recursive: true });
   await startServer();
-  if (process.argv.includes("--communication-only") || process.argv.includes("--support-only") || process.argv.includes("--saved-only")) {
+  if (process.argv.includes("--communication-only") || process.argv.includes("--support-only") || process.argv.includes("--saved-only") || process.argv.includes("--platform-only")) {
     const admin = actor(), guest = actor();
     assert.equal((await admin.request("/api/auth/sign-up/email", { name: "Администратор Проверки", email: bobEmail, password, accountType: "seeker" })).status, 200);
     await run(process.execPath, [path.join(root, "scripts/set-role.mjs"), bobEmail, "admin"]);
     assert.equal((await admin.request("/api/auth/sign-in/email", { email: bobEmail, password })).status, 200);
-    const fixture = await (process.argv.includes("--saved-only") ? testSaved : process.argv.includes("--support-only") ? testCases : testCommunication)({ actor, guest, admin, client, password, ok, restart: async () => { await stopServer(); await startServer(); } });
+    const fixture = await (process.argv.includes("--platform-only") ? testPlatformConfig : process.argv.includes("--saved-only") ? testSaved : process.argv.includes("--support-only") ? testCases : testCommunication)({ actor, guest, admin, client, password, ok, restart: async () => { await stopServer(); await startServer(); } });
     if (process.argv.includes("--ui")) {
       if (process.argv.includes("--production-ui")) { await stopServer(); await startServer(true); }
       const { chromium } = await import("@playwright/test");
       browser = await chromium.launch({ channel: "chrome", headless: true });
-      await (process.argv.includes("--saved-only") ? testSavedUI : process.argv.includes("--support-only") ? testCasesUI : testCommunicationUI)({ browser, origin, root, fixture, ok });
+      await (process.argv.includes("--platform-only") ? testPlatformConfigUI : process.argv.includes("--saved-only") ? testSavedUI : process.argv.includes("--support-only") ? testCasesUI : testCommunicationUI)({ browser, origin, root, fixture, ok });
     }
   } else {
   const guest = actor(), alice = actor(), bob = actor();
@@ -221,12 +223,13 @@ try {
 
   const adminFixture = await testAdminUsers({ actor, guest, admin: bob, seeker: alice, client, password, ok, run, root, adminEmail: bobEmail });
 
+  const platformFixture = await testPlatformConfig({ actor, guest, admin: bob, client, password, ok, restart: async () => { await stopServer(); await startServer(); } });
   const savedFixture = await testSaved({ actor, guest, client, password, ok, restart: async () => { await stopServer(); await startServer(); } });
   const casesFixture = await testCases({ actor, guest, admin: bob, client, password, ok });
   const communicationFixture = await testCommunication({ actor, guest, admin: bob, client, password, ok, restart: async () => { await stopServer(); await startServer(); } });
 
   const webRole = `jobhub_web_${randomUUID().replaceAll("-", "")}`;
-  const protectedTables = ["users", "sessions", "accounts", "verifications", "companies", "company_branches", "vacancies", "catalog_events", "seeker_profiles", "resumes", "job_applications", "company_members", "team_requests", "user_access_events", "favorites", "saved_searches", "support_tickets", "support_messages", "reports", "report_events", "chat_messages", "chat_reads", "notifications", "_prisma_migrations"];
+  const protectedTables = ["users", "sessions", "accounts", "verifications", "companies", "company_branches", "vacancies", "catalog_events", "seeker_profiles", "resumes", "job_applications", "company_members", "team_requests", "user_access_events", "site_settings", "job_categories", "platform_events", "favorites", "saved_searches", "support_tickets", "support_messages", "reports", "report_events", "chat_messages", "chat_reads", "notifications", "_prisma_migrations"];
   const relationList = protectedTables.map(name => `public.${client.escapeIdentifier(name)}`).join(", ");
   await client.query(`CREATE ROLE ${client.escapeIdentifier(webRole)} NOLOGIN`);
   try {
@@ -295,6 +298,7 @@ try {
     await testCommunicationUI({ browser, origin, root, fixture: communicationFixture, ok });
     await testCasesUI({ browser, origin, root, fixture: casesFixture, ok });
     await testSavedUI({ browser, origin, root, fixture: savedFixture, ok });
+    await testPlatformConfigUI({ browser, origin, root, fixture: platformFixture, ok });
   }
   }
   console.log(`Backend integration: ${completed} checks passed.`);

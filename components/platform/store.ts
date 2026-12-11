@@ -19,7 +19,8 @@ function localOnly(data: Platform): Platform {
 }
 function merge(local: Platform, remote: Catalog, recruiting: Recruiting, user: AccountIdentity | null): Platform {
   return { ...local, jobs: remote.jobs, companies: remote.companies, companyMembers: remote.companyMembers, teamRequests: remote.teamRequests, applications: recruiting.applications,
-    categories: [...new Set([...local.categories, ...remote.jobs.map(job => job.category)])],
+    categories: remote.categories,
+    settings: { ...remote.settings, moderation: false },
     employerCompanyId: remote.activeCompanyId,
     activeCompanyIds: user && remote.activeCompanyId ? { [user.id]: remote.activeCompanyId } : {},
     history: [...remote.history, ...local.history],

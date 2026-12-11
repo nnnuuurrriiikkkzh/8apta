@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+export async function testPlatformConfig({actor,guest,admin,client,password,ok,restart}){
+ const expect=(r,status)=>{assert.equal(r.status,status,JSON.stringify(r.json));return r.json;};
+ await restart();
+ const owner=actor(),moderator=actor(),seeker=actor();
+ const signup=async(who,name,accountType="seeker")=>{const email=`config-${randomUUID()}@jobhub.test`;const user=expect(await who.request("/api/auth/sign-up/email",{name,email,password,accountType}),200).user;return {email,user};};
+ const ownerInfo=await signup(owner,"Работодатель настроек","employer"),moderatorInfo=await signup(moderator,"Модератор настроек");await signup(seeker,"Соискатель настроек");await client.query('UPDATE users SET role=$1 WHERE id=$2',["moderator",moderatorInfo.user.id]);
+ const get=async()=>expect(await admin.request("/api/admin/platform"),200),patch=(who,path,body)=>who.request(path,body,{},"PATCH");
+ const initial=await get();
+ expect(await guest.request("/api/admin/platform"),401);for(const who of [owner,moderator,seeker]){expect(await who.request("/api/admin/platform"),403);expect(await who.request("/api/admin/categories",{name:"Нельзя добавить"}),403);expect(await who.request("/api/admin/platform-events"),403);}
+ expect(await patch(admin,"/api/admin/platform",{...initial.settings,moderation:true}),400);expect(await admin.request("/api/admin/platform",initial.settings,{Origin:"https://other.example"},"PATCH"),403);
+ expect(await patch(admin,"/api/admin/platform",{...initial.settings,support:"not-email"}),400);
+ const publicCatalog=expect(await guest.request("/api/catalog"),200);assert.ok(publicCatalog.categories.includes("Разработка"));assert.equal(publicCatalog.settings.registration,true);assert.equal(publicCatalog.platformEvents,undefined);
+ ok("платформа: глобальная роль администратора, CSRF, строгие поля и безопасная публичная конфигурация");
+ const changed=expect(await patch(admin,"/api/admin/platform",{...initial.settings,name:"JobHub Проверка",support:"help@jobhub.test",registration:false}),200).settings;
+ expect(await patch(admin,"/api/admin/platform",{...initial.settings,name:"Старая форма"}),409);
+ for(const accountType of ["seeker","employer"])expect(await guest.request("/api/auth/sign-up/email",{name:"Закрытая регистрация",email:`closed-${randomUUID()}@jobhub.test`,password,accountType}),403);
+ const login=actor();expect(await login.request("/api/auth/sign-in/email",{email:ownerInfo.email,password}),200);expect(await owner.request("/api/auth/request-password-reset",{email:ownerInfo.email,redirectTo:"/reset-password"}),200);
+ assert.equal(expect(await guest.request("/api/catalog"),200).settings.name,"JobHub Проверка");
+ expect(await patch(admin,"/api/admin/platform",{...initial.settings,version:changed.version}),200);
+ ok("настройки: закрытие обеих регистраций на сервере, сохранение входа и восстановления, конфликт версии и публичные значения");
+ const category=expect(await admin.request("/api/admin/categories",{name:`Проверка ${randomUUID()}`}),201);
+ expect(await admin.request("/api/admin/categories",{name:category.name.toUpperCase()}),409);
+ const renamed=category.name+" Новое";expect(await patch(admin,`/api/admin/categories/${category.id}`,{action:"rename",version:1,name:renamed}),200);
+ expect(await patch(admin,`/api/admin/categories/${category.id}`,{action:"delete",version:1}),409);
+ assert.ok(expect(await guest.request("/api/catalog"),200).categories.includes(renamed));
+ const company=expect(await owner.request("/api/companies",{name:`Категории ${randomUUID()}`,city:"Алматы",industry:"Разработка",size:"11–50",email:"category@example.com",website:"",description:"Компания для проверки серверного списка категорий и настроек платформы.",branches:[]}),201);
+ const body={companyId:company.id,title:"Проверка категории вакансии",category:renamed,location:"headquarters",format:"Гибрид",employment:"Полная занятость",experience:"1–3 года",min:400000,max:600000,tags:["React"],description:"Разработка сервиса общих настроек и справочника категорий для вакансий.",tasks:["Разработка"],requirements:["React"],conditions:"Гибкий график",status:"Published"};
+ expect(await owner.request("/api/jobs",{...body,category:"Подставленная категория"}),400);
+ const job=expect(await owner.request("/api/jobs",body),201);assert.ok(expect(await guest.request("/api/catalog"),200).jobs.some(j=>j.id===job.id&&j.status==="Published"));
+ expect(await patch(admin,`/api/admin/categories/${category.id}`,{action:"delete",version:2}),409);expect(await patch(admin,`/api/admin/categories/${category.id}`,{action:"rename",version:2,name:"Переименование используемой"}),409);
+ ok("категории: создание, запрет дублей, переименование, серверная проверка вакансии и защита используемого направления");
+ const searchCategory=expect(await admin.request("/api/admin/categories",{name:`C++ ${randomUUID()}`}),201);
+ const search=expect(await seeker.request("/api/saved-searches",{name:"Поиск направления",query:new URLSearchParams({category:searchCategory.name}).toString(),alerts:true}),201);
+ expect(await patch(admin,`/api/admin/categories/${searchCategory.id}`,{action:"delete",version:1}),409);
+ const used=(await get()).categories.find(c=>c.id===searchCategory.id);assert.equal(used.jobs,0);assert.equal(used.searches,1);
+ expect(await patch(seeker,`/api/saved-searches/${search.id}`,{action:"delete",version:1}),200);
+ expect(await patch(admin,`/api/admin/categories/${searchCategory.id}`,{action:"delete",version:1}),200);
+ expect(await seeker.request("/api/saved-searches",{name:"Удалённое направление",query:new URLSearchParams({category:searchCategory.name}).toString(),alerts:true}),400);
+ // Concurrent delete and publication must never leave a vacancy with a missing direction.
+ const racing=expect(await admin.request("/api/admin/categories",{name:`Гонка ${randomUUID()}`}),201);
+ const race=await Promise.all([owner.request("/api/jobs",{...body,category:racing.name}),patch(admin,`/api/admin/categories/${racing.id}`,{action:"delete",version:1})]);assert.ok(race[0].status===201||race[0].status===400||race[0].status===409);assert.ok([200,409].includes(race[1].status));assert.ok(!(race[0].status===201&&race[1].status===200));
+ assert.equal((await client.query('SELECT count(*)::int AS n FROM vacancies v LEFT JOIN job_categories c ON c.name=v.category WHERE c.id IS NULL')).rows[0].n,0);
+ ok("категории: защита сохранённых поисков, точное сравнение спецсимволов и согласованность при одновременной публикации");
+ const events=expect(await admin.request("/api/admin/platform-events"),200);assert.ok(events.items.some(e=>e.action==="settings.update"&&e.after.registration===false));assert.ok(events.items.some(e=>e.action==="category.delete"));
+ expect(await admin.request("/api/admin/platform-events?page=0"),400);
+ await restart();assert.ok((await get()).categories.some(c=>c.id===category.id&&c.name===renamed));assert.equal((await get()).settings.registration,true);
+ ok("журнал платформы: автор, прежние и новые значения, проверка страниц и сохранение после перезапуска");
+ return {adminEmail:expect(await admin.request("/api/account"),200).user.email,password,ownerEmail:ownerInfo.email,categoryName:renamed};
+}

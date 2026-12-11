@@ -1,4 +1,5 @@
 import "server-only";
+import { validateCategories } from "./platform-config";
 import { createHash } from "node:crypto";
 import type { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -26,6 +27,7 @@ export async function saveFavorite(actor:Actor,input:z.infer<typeof favoriteInpu
  },{timeout:15000});
 }
 async function addSearch(tx:Prisma.TransactionClient,actor:Actor,input:z.infer<typeof savedSearchInput>){
+ await validateCategories(tx,new URLSearchParams(input.query).getAll("category"));
  const queryKey=createHash("sha256").update(input.query).digest("hex");
  const previous=await tx.savedSearch.findUnique({where:{userId_queryKey:{userId:actor.id,queryKey}},select:searchSelect});if(previous)return previous;
  if(await tx.savedSearch.count({where:{userId:actor.id}})>=50)throw new ApiError(409,"Можно сохранить до 50 поисков. Удалите ненужные.");

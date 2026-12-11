@@ -37,6 +37,7 @@ model User {
   notifications Notification[]
   notificationMessages Boolean @default(true)
   notificationApplications Boolean @default(true)
+  platformEvents PlatformEvent[]
   favorites Favorite[]
   savedSearches SavedSearch[]
   supportTickets SupportTicket[]
@@ -174,6 +175,7 @@ model CompanyBranch {
 }
 
 model Vacancy {
+  categoryEntry JobCategory @relation(fields: [category], references: [name], onDelete: Restrict, onUpdate: Restrict)
   favorites Favorite[]
   searchNotifications Notification[]
   reports Report[]
@@ -495,4 +497,36 @@ model SavedSearch {
   @@unique([userId, queryKey])
   @@index([alerts, id])
   @@map("saved_searches")
+}
+
+model SiteSettings {
+  id Int @id @default(1)
+  name String @default("JobHub") @db.VarChar(50)
+  support String @default("support@example.com") @db.VarChar(254)
+  registration Boolean @default(true)
+  version Int @default(1)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@map("site_settings")
+}
+model JobCategory {
+  id String @id @default(uuid())
+  name String @unique @db.VarChar(120)
+  nameKey String @db.VarChar(120)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  jobs Vacancy[]
+  @@index([nameKey])
+  @@map("job_categories")
+}
+model PlatformEvent {
+  id String @id @default(uuid())
+  actorId String?
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action String @db.VarChar(40)
+  before Json
+  after Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt,id])
+  @@map("platform_events")
 }

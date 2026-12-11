@@ -1,4 +1,6 @@
 import "server-only";
+import { publicConfiguration } from "./site-config";
+import { validateCategories } from "./platform-config";
 import { notifySavedSearches } from "./search-alerts";
 import { Prisma } from "@/generated/prisma/client";
 import { companyAccess, lockCompanyAccess, type Permission } from "./company-access";
@@ -59,14 +61,14 @@ function jobVisibility(actor: Actor | null): Prisma.VacancyWhereInput {
   return actor ? { OR: [publicJob, { company: { ownerId: actor.id } }, { company: companyAccess(actor) }] } : publicJob;
 }
 export async function catalogFor(actor: Actor | null): Promise<Catalog> {
-  const [companies, jobs, account, history, team] = await Promise.all([
+  const [companies, jobs, account, history, team, configuration] = await Promise.all([
     db.company.findMany({ where: companyVisibility(actor), select: companySelect, orderBy: { createdAt: "asc" } }),
     db.vacancy.findMany({ where: jobVisibility(actor), include: jobInclude, orderBy: [{ publishedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "asc" }] }),
     actor ? db.user.findUnique({ where: { id: actor.id }, select: { activeCompanyId: true } }) : null,
     actor ? db.catalogEvent.findMany({ where: isStaff(actor) ? {} : { company: companyAccess(actor) }, include: { actor: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 200 }) : [],
-    teamFor(actor),
+    teamFor(actor), publicConfiguration(),
   ]);
-  return { ...team, companies: companies.map(row => companyDto(row, actor)), jobs: jobs.map(row => jobDto(row, actor)),
+  return { ...team, ...configuration, companies: companies.map(row => companyDto(row, actor)), jobs: jobs.map(row => jobDto(row, actor)),
     viewerId: actor?.id || null, activeCompanyId: account?.activeCompanyId || null,
     history: history.map(event => ({ id: event.id, companyId: event.companyId, action: event.action, actor: event.actor.name, date: event.createdAt.toISOString() })),
   };
@@ -157,6 +159,7 @@ export async function moderateCompany(actor: Actor, id: string, input: { version
 export async function createVacancy(tx: Transaction, actor: Actor, input: VacancyInput, legacyId?: string, announce = true) {
   const company = await lockCompany(tx, input.companyId, actor, false, "jobs");
   if (company.blocked) throw new ApiError(403, "Компания скрыта. Публикация вакансий недоступна.");
+  await validateCategories(tx, [input.category]);
   const { location, companyId, ...fields } = input;
   if (location !== "headquarters" && !company.branches.some(branch => branch.id === location)) throw new ApiError(400, "Выберите филиал этой компании.");
   const job = await tx.vacancy.create({ data: { ...fields, companyId, ...(legacyId ? { id: legacyId, legacyId } : {}), branchId: location === "headquarters" ? null : location, publishedAt: fields.status === "Published" ? new Date() : null } });
@@ -172,7 +175,8 @@ export async function saveVacancy(actor: Actor, id: string | null, input: Vacanc
     if (!previous) throw new ApiError(404, "Вакансия не найдена.");
     checkVersion(previous.version, version!);
     if (company.blocked || (previous.moderationLocked && input.status === "Published")) throw new ApiError(403, "Публикация ограничена модератором.");
-    const { location, companyId, ...fields } = input;
+    await validateCategories(tx, [input.category]);
+  const { location, companyId, ...fields } = input;
     if (location !== "headquarters" && !company.branches.some(branch => branch.id === location)) throw new ApiError(400, "Выберите филиал этой компании.");
     const job = await tx.vacancy.update({ where: { id }, data: { ...fields, companyId, branchId: location === "headquarters" ? null : location,
       publishedAt: input.status === "Published" && previous.status !== "Published" ? new Date() : previous.publishedAt,

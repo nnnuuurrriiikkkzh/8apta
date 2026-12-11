@@ -1,7 +1,10 @@
+import { defaultSiteSettings, type SiteSettingsValue } from "./platform-config";
 import type { CompanyMember, TeamRequest } from "./company-team";
 import type { Company, Platform, Vacancy } from "./platform";
 
 export type Catalog = {
+  settings: SiteSettingsValue;
+  categories: string[];
   companyMembers: CompanyMember[];
   teamRequests: TeamRequest[];
   companies: Company[];
@@ -10,4 +13,4 @@ export type Catalog = {
   viewerId: string | null;
   history: Platform["history"];
 };
-export const emptyCatalog: Catalog = { companyMembers: [], teamRequests: [], companies: [], jobs: [], activeCompanyId: null, viewerId: null, history: [] };
+export const emptyCatalog: Catalog = { settings: defaultSiteSettings, categories: [], companyMembers: [], teamRequests: [], companies: [], jobs: [], activeCompanyId: null, viewerId: null, history: [] };

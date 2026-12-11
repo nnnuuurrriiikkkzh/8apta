@@ -22,6 +22,7 @@ async function main() {
       const saved = await client.query('SELECT id FROM companies WHERE id = $1 AND "isDemo" = true', [company.id]);
       if (!saved.rowCount) continue;
       for (const job of initialPlatform.jobs.filter(job => job.company === company.name)) {
+        if (!(await client.query('SELECT 1 FROM job_categories WHERE name=$1', [job.category])).rowCount) continue;
         const branch = job.city === company.city ? null : branchId(company.id, job.city);
         if (branch) await client.query(`INSERT INTO company_branches (id, "companyId", name, city, address)
           VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [branch, company.id, `Офис · ${job.city}`, job.city, "Учебный адрес"]);

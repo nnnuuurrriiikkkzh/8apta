@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePlatform } from "@/components/platform/store";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "@/components/icon";
 import { authClient } from "@/lib/auth-client";
@@ -18,6 +19,7 @@ const content = {
 };
 
 export function AuthForm({ mode }: { mode: Mode }) {
+  const platform = usePlatform();
   const [formError, setFormError] = useState("");
   const [values, setValues] = useState<Values>({ name: "", email: "", password: "", confirmation: "" });
   const [errors, setErrors] = useState<Errors>({});
@@ -95,6 +97,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
       {name === "password" && <p id="password-hint" className="mt-2 text-xs text-muted">Минимум 8 символов.</p>}
     </div>;
   }
+
+  if (mode === "register" && !platform.ready) return <p role="status">Загрузка регистрации…</p>;
+  if (mode === "register" && platform.error) return <div><p role="alert">Не удалось проверить доступность регистрации.</p><button className="btn btn-light mt-4" onClick={() => void platform.refresh()}>Повторить загрузку</button></div>;
+  if (mode === "register" && !platform.data.settings.registration) return <div><h1 className="text-3xl font-semibold">Регистрация временно закрыта</h1><p className="mt-4 text-sm leading-7 text-muted">Вход в существующие аккаунты и восстановление пароля доступны.</p><Link href="/login" className="btn btn-primary mt-5">Войти в аккаунт</Link><Link href="/forgot-password" className="mt-4 block text-sm underline">Восстановить пароль</Link></div>;
 
   if (status === "success" && mode !== "login") {
     return <div className="py-6 sm:py-10">
