@@ -13,7 +13,9 @@
     "db:check": "node --import tsx scripts/check-database.ts",
     "account:role": "node scripts/set-role.mjs",
     "test": "node --test tests/*.test.cjs",
-    "test:backend": "node tests/backend.integration.mjs"
+    "test:backend": "node tests/backend.integration.mjs",
+    "mail:check": "node --import tsx scripts/check-mail.ts",
+    "demo:seed": "node --import tsx scripts/seed-demo.mjs"
   },
   "dependencies": {
     "@better-auth/prisma-adapter": "1.7.29",

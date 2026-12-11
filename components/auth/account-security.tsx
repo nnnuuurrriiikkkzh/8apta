@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { authError } from "@/lib/auth-errors";
@@ -42,6 +42,12 @@ export function AuthCompletion({ reset = false }: { reset?: boolean }) {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
   const token = params.get("token");
   const invalid = Boolean(params.get("error"));
   async function resetPassword(event: FormEvent<HTMLFormElement>) {
@@ -58,11 +64,14 @@ export function AuthCompletion({ reset = false }: { reset?: boolean }) {
     finally { setBusy(false); }
   }
   async function sendVerification() {
-    if (!session?.user || busy) return;
+    if (!session?.user || busy || cooldown > 0) return;
     setBusy(true); setError("");
     try {
       const result = await authClient.sendVerificationEmail({ email: session.user.email, callbackURL: "/verify-email" });
-      if (result.error) setError(authError(result.error)); else setDone(true);
+      if (result.error) {
+        setError(authError(result.error));
+        if (result.error.status === 429) setCooldown(60);
+      } else { setDone(true); setCooldown(60); }
     } catch { setError(authError(null)); }
     finally { setBusy(false); }
   }
@@ -78,7 +87,7 @@ export function AuthCompletion({ reset = false }: { reset?: boolean }) {
         </form> : <><p className="text-sm text-muted">Для смены пароля откройте ссылку из письма.</p><Link href="/forgot-password" className="btn btn-primary">Получить новую ссылку</Link></>
         : isPending ? <p role="status">Проверяем аккаунт…</p>
           : session?.user.emailVerified ? <><Notice>Email подтверждён.</Notice><Link href="/" className="btn btn-primary">На главную</Link></>
-            : session ? <><p className="text-sm leading-7 text-muted">Подтвердите адрес {session.user.email} по ссылке из письма.</p>{done ? <Notice>Инструкция отправлена. Проверьте почту.</Notice> : <button disabled={busy} onClick={sendVerification} className="btn btn-primary">{busy ? "Отправляем…" : "Отправить ссылку"}</button>}</>
+            : session ? <><p className="text-sm leading-7 text-muted">Подтвердите адрес {session.user.email} по ссылке из письма.</p>{done && <Notice>Письмо принято к отправке. Проверьте входящие и папку «Спам». Ссылка действует 1 час.</Notice>}<button disabled={busy || cooldown > 0} onClick={sendVerification} className="btn btn-primary">{busy ? "Отправляем…" : cooldown > 0 ? `Повторить через ${cooldown} с` : done ? "Отправить ещё раз" : "Отправить ссылку"}</button></>
               : <><p className="text-sm text-muted">Войдите в аккаунт, чтобы проверить email или запросить новое письмо.</p><Link href="/login" className="btn btn-primary">Войти</Link></>}
     </div>
   </>;

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "./db";
 import { siteSettings } from "./site-config";
 import { sendAccountMail } from "./mail";
+import { accountMail } from "@/lib/account-mail";
 
 const nameSchema = z.string().trim().min(2).max(100).transform(value => value.replace(/\s+/g, " "));
 const publicRoles = ["seeker", "employer"] as const;
@@ -26,13 +27,15 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
     resetPasswordTokenExpiresIn: 1800,
     sendResetPassword: async ({ user, url }) => {
-      await sendAccountMail(user.email, "Восстановление доступа к JobHub",
-        `Чтобы задать новый пароль, перейдите по ссылке в течение 30 минут:\n${url}\n\nЕсли вы не запрашивали восстановление, ничего делать не нужно.`);
+      const mail = accountMail("reset", url);
+      await sendAccountMail(user.email, mail.subject, mail.text, mail.html);
     },
   },
   emailVerification: {
+    expiresIn: 3600,
     sendVerificationEmail: async ({ user, url }) => {
-      await sendAccountMail(user.email, "Подтвердите email в JobHub", `Подтвердите свой email по ссылке:\n${url}`);
+      const mail = accountMail("verify", url);
+      await sendAccountMail(user.email, mail.subject, mail.text, mail.html);
     },
   },
   user: {
@@ -55,6 +58,7 @@ export const auth = betterAuth({
     customRules: {
       "/sign-in/email": { window: 60, max: 10 },
       "/sign-up/email": { window: 60, max: 5 },
+      "/send-verification-email": { window: 60, max: 3 },
       "/request-password-reset": { window: 60, max: 3 },
     },
   },

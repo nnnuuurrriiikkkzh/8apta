@@ -6,6 +6,8 @@ import { createWriteStream } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
+import { smtpFixture } from "./smtp-fixture.mjs";
+import { testAccountMail, testAccountMailUI } from "./account-mail.integration.mjs";
 import { testPlatformConfig } from "./platform-config.integration.mjs";
 import { testPlatformConfigUI } from "./platform-config-ui.integration.mjs";
 import { testSaved } from "./saved.integration.mjs";
@@ -35,7 +37,7 @@ process.env.DATABASE_URL = testUrl.toString();
 process.env.DIRECT_URL = testUrl.toString();
 const stopDatabase = await startLocalDatabase();
 const client = new pg.Client({ connectionString: testUrl.toString() });
-let server, log, browser, completed = 0;
+let server, log, browser, smtp, completed = 0;
 const mailDir = path.join(root, ".local", "mail");
 const runId = randomUUID();
 const aliceEmail = `alice-${runId}@jobhub.test`, bobEmail = `bob-${runId}@jobhub.test`;
@@ -70,7 +72,7 @@ async function startServer(production = false) {
   log = createWriteStream(path.join(root, ".local", "backend-test.log"), { flags: "a" });
   server = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), ...(production ? ["start"] : ["dev", "--webpack"]), "--hostname", "127.0.0.1", "--port", String(port)], {
     cwd: root, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, NODE_ENV: production ? "production" : "development", JOBHUB_BACKEND_TEST: production ? "false" : "true", BETTER_AUTH_URL: origin, MAIL_TRANSPORT: "file" },
+    env: { ...process.env, NODE_ENV: production ? "production" : "development", JOBHUB_BACKEND_TEST: production ? "false" : "true", BETTER_AUTH_URL: origin, MAIL_TRANSPORT: "file", ...(smtp?.env || {}) },
   });
   server.stdout.pipe(log, { end: false }); server.stderr.pipe(log, { end: false });
   const deadline = Date.now() + 120000;
@@ -108,8 +110,17 @@ try {
   await runPrisma(["migrate", "deploy"]);
   await client.connect();
   await mkdir(mailDir, { recursive: true });
-  await startServer();
-  if (process.argv.includes("--communication-only") || process.argv.includes("--support-only") || process.argv.includes("--saved-only") || process.argv.includes("--platform-only")) {
+  if (process.argv.includes("--mail-only")) smtp = await smtpFixture();
+  await startServer(Boolean(smtp) && process.argv.includes("--production-ui"));
+  if (smtp) {
+    const fixture = await testAccountMail({ actor, origin, smtp, client, password, ok });
+    if (process.argv.includes("--ui")) {
+      await stopServer(); await startServer(process.argv.includes("--production-ui"));
+      const { chromium } = await import("@playwright/test");
+      browser = await chromium.launch({ channel: "chrome", headless: true });
+      await testAccountMailUI({ browser, origin, root, fixture, smtp, ok });
+    }
+  } else if (process.argv.includes("--communication-only") || process.argv.includes("--support-only") || process.argv.includes("--saved-only") || process.argv.includes("--platform-only")) {
     const admin = actor(), guest = actor();
     assert.equal((await admin.request("/api/auth/sign-up/email", { name: "Администратор Проверки", email: bobEmail, password, accountType: "seeker" })).status, 200);
     await run(process.execPath, [path.join(root, "scripts/set-role.mjs"), bobEmail, "admin"]);
@@ -305,6 +316,7 @@ try {
 } finally {
   await browser?.close();
   await stopServer();
+  await smtp?.close();
   await client.end().catch(() => {});
   const adminUrl = new URL(originalUrl); adminUrl.pathname = "/postgres";
   const admin = new pg.Client({ connectionString: adminUrl.toString() });
